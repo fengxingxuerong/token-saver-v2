@@ -97,7 +97,7 @@ python ~/.workbuddy/skills/token-saver-v2/scripts/context_audit.py --budget 2000
 | 打包整个仓库     | "把这个仓库打包，预算 12000 token"    | `pack_repo.py <目录> --budget 12000`         |
 | 生成仓库符号图    | "给我这个项目的符号索引"               | `repo_map.py <目录>`                         |
 | 对比压缩前后真实成本 | "这两份 usage 哪个更省钱"           | `cost_report.py before.json after.json`    |
-| 可逆去重       | "把重复段落压成引用"                 | `ref_dedup.py pack <文件>`                   |
+| 可逆去重       | "把重复的**多行工具输出**压成引用"      | `ref_dedup.py pack <文件>`（仅多行重复有效；中文单段连成一行时会膨胀约 100%，勿用） |
 | 缓存规划       | "帮我规划缓存前缀"                  | `cache_plan.py <p1> <p2>`                  |
 | 查谁在吃启动 token | "审计一下启动上下文"                  | `context_audit.py --budget 20000`          |
 | 检查能否省成本    | "跑一下质量门禁"                   | `python tests/gate.py`                     |

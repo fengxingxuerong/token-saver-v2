@@ -16,7 +16,7 @@ agent_created: true
 | 场景 | 命令 |
 |---|---|
 | 预算压缩 | `python scripts/fit.py <文本\|文件> --budget N\|+100\|*0.5 --query Q [--strict]` |
-| 可逆去重 | `python scripts/ref_dedup.py pack <文件> --min-len 60` / `expand <packed>` |
+| 可逆去重 | `ref_dedup.py pack/expand <文件>`（仅多行重复；单段中文反增） |
 | 仓库打包 | `python scripts/pack_repo.py <目录> --budget 12000 [--query Q] [--symbols] [--strict]` |
 | 符号图 | `python scripts/repo_map.py <目录> --budget 1200 --query Q` |
 | 缓存规划 | `python scripts/cache_plan.py <p1> <p2> [--provider anthropic\|openai\|deepseek-*]` |

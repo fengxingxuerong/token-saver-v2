@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `longest_common_prefix` used line-level comparison only, so single-line
+  prompts differing in a trailing number returned an empty prefix — cache
+  planning silently reported 0 savings for the most common real-world case.
+  Added character-level fallback; line-level remains preferred when present.
+  Blind test: "预算2000" vs "预算3000" now detects a shared prefix and ~27% savings.
+- Documented `ref_dedup` boundary discovered in blind testing: it dedups by
+  LINE, so a single long Chinese paragraph repeated stays one line and the
+  `[REFS]` appendix inflates tokens ~101%. Use only for repeated multi-line
+  tool output. 2 new tests lock in the LCP behavior.
+
 ### Added
 - Automatic, non-triggered session management via WorkBuddy hooks. Install once
   with `python scripts/install_hooks.py`; no user keyword required.

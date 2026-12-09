@@ -49,6 +49,21 @@ class TestCore(unittest.TestCase):
         terms = tokencore.term_set("SQL 注入 payload")
         self.assertTrue(any("sql" in t for t in terms))
 
+    def test_lcp_char_fallback_for_single_line(self):
+        # Blind-test found: line-level LCP returned "" for single-line prompts
+        # differing only in a trailing number, silently losing cache savings.
+        a, b = "请分析退款流程，预算2000", "请分析退款流程，预算3000"
+        self.assertEqual(tokencore.longest_common_prefix([a, b]), "请分析退款流程，预算")
+        self.assertEqual(tokencore.longest_common_prefix(["hello world 1", "hello world 2"]), "hello world ")
+        self.assertEqual(tokencore.longest_common_prefix(["abc def", "xyz uvw"]), "")
+        self.assertEqual(tokencore.longest_common_prefix(["a\nb\nc", "a\nb\nd"]), "a\nb")
+
+    def test_cache_plan_detects_single_line_prefix(self):
+        prompts = ["请分析退款流程，预算2000", "请分析退款流程，预算3000"]
+        _, rc = cache_plan.build(prompts, discount=0.1)
+        self.assertGreater(rc["prefix_tokens"], 0)
+        self.assertGreater(rc["saved_tokens"], 0)
+
 
 class TestFit(unittest.TestCase):
     TEXT = """# 漏洞 A\n\nSQL 注入 payload 见 /api?id=1，返回 500 状态码，2026-12-07 复现成功。\n\n普通描述文字没有锚点也没有关键信息，可以删掉。\n\n# 漏洞 B\n\n文件上传绕过：Content-Type: image/png，路径 /upload.php，状态码 200。\n\n再写一段无关紧要的填充内容，用于测试预算裁剪是否生效。\n"""

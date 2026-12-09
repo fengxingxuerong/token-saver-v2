@@ -182,6 +182,7 @@ def print_receipt(rc, stream=None):
 def longest_common_prefix(strings):
     if not strings:
         return ""
+    # Line-level first: cache prefixes are most stable at line boundaries.
     a = strings[0].splitlines()
     for s in strings[1:]:
         b = s.splitlines()
@@ -191,7 +192,22 @@ def longest_common_prefix(strings):
         a = a[:n]
         if not a:
             break
-    return "\n".join(a)
+    line_level = "\n".join(a)
+    if line_level:
+        return line_level
+    # Fallback: single-line prompts differing only in a trailing number/param
+    # share most characters. A line-level comparison misses all of them, so
+    # fall back to character-level LCP (common for real cache reuse).
+    base = strings[0]
+    n = 0
+    for s in strings[1:]:
+        m = 0
+        while m < min(len(base), len(s)) and base[m] == s[m]:
+            m += 1
+        n = m if n == 0 else min(n, m)
+        if n == 0:
+            break
+    return base[:n]
 
 
 def usage_summary(raw):
