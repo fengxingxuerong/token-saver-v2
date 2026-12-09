@@ -543,7 +543,13 @@ class TestHooks(unittest.TestCase):
         ctx = hook_precompact.build_context({"trigger": "auto"})
         self.assertIn("numbers", ctx)
         self.assertIn("payload", ctx)
-        self.assertLess(len(ctx), 600)
+        self.assertLess(len(ctx), 700)
+
+    def test_precompact_nine_sections_and_cache_hint(self):
+        ctx = hook_precompact.build_context({"trigger": "auto"})
+        for token in ("user intent", "primary request", "errors & fixes",
+                      "pending TODOs", "next concrete step", "prompt-cache"):
+            self.assertIn(token, ctx)
 
     def test_precompact_appends_custom_focus(self):
         ctx = hook_precompact.build_context(

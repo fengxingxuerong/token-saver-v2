@@ -23,10 +23,14 @@ import sys
 
 
 GUIDANCE = (
-    "COMPACTION GUIDANCE (token-saver-v2): keep verbatim — API keys/paths, "
-    "numbers and units, file paths, shell commands, code, payloads, auth scope, "
-    "decisions and pending TODOs. Do NOT paraphrase facts. Record unfinished "
-    "tasks and the next concrete step. Drop filler and repeated history only."
+    "COMPACTION GUIDANCE (token-saver-v2). Write a structured 9-section summary: "
+    "1) user intent 2) primary request 3) technical concepts 4) files & code "
+    "5) errors & fixes 6) problem-solving process 7) user's exact wording "
+    "8) pending TODOs 9) next concrete step. "
+    "Keep verbatim: numbers and units, file paths, shell commands, code, "
+    "payloads, auth scope, API keys and decisions. Do NOT paraphrase facts. "
+    "Preserve the message prefix unchanged to keep prompt-cache hits. "
+    "Drop filler and repeated history only."
 )
 
 
