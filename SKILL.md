@@ -28,13 +28,13 @@ agent_created: true
 | 统计/质检 | `python scripts/stats_gate.py evidence/ab_results.json`；`python tests/gate.py`（8 门） |
 | 计数/文本/代码 | `estimate_tokens.py` `compress_text.py` `compress_code.py` |
 | 索引/剪枝/体积 | `index_docs.py` `prune_check.py --keep a,b` `selfcheck.py` |
+| 启动审计 | `context_audit.py --budget N`（只读，查谁在吃 token） |
+| 自动管理 | `install_hooks.py`（装/卸 hook，非触发式；详见 README） |
 
 ## 输出铁律
 结论先行；结构化>段落；删寒暄/冗余；符号(✓✗→↑↓⚠)；无水印；代码最小；长文先概览。
 
-## 融合
-LLMLingua/tokenfold→fit；sqz→去重；repomix→打包(**实测落后**)；aider→符号图；Whale→cache_plan；DSPy→prompt_tune；llm-min→minify_docs。
-
 ## 硬边界
 不复制第三方源码；不做 ML 压缩；receipt 仅算 prompt；报「省钱」须用 cost_report+API usage(含reasoning)；缓存倍率非报价；删减不得改事实/数字/命令/payload/授权。
-**散文无锚点，缺 --query 会整段丢**（G8 no-query=0/4）；压中文必给 query。按需加载 references/、scripts/。
+**散文无锚点，缺 --query 会整段丢**，压中文必给 query。
+按需读 references/：techniques(技巧)、GITHUB_FUSION(来源/边界)。
