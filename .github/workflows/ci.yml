@@ -1,0 +1,30 @@
+name: quality-gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.8', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Optional tokenizer for exact counts
+        # Gate passes in both real (tiktoken) and approx mode; install is best-effort.
+        run: pip install tiktoken || echo "tiktoken unavailable; approx mode is supported"
+
+      - name: Run one-shot quality gate
+        run: python tests/gate.py

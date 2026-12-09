@@ -1,0 +1,28 @@
+# API credentials and local endpoint config (NEVER commit)
+endpoints.json
+*api*.txt
+!LICENSE*
+*.key
+.env
+.env.*
+credentials*.json
+
+# A/B regression scratch
+checkpoint.json
+evidence/checkpoint.json
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local verification / scratch dirs
+_verify/
+_v2/
+dist/
+*.zip
+
+# OS noise
+.DS_Store
+Thumbs.db
