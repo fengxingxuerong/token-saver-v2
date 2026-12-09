@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `install_hooks.py`: appends hooks to `~/.workbuddy/settings.json` without
     overwriting existing hooks; supports `--uninstall` and `--dry-run`.
 - 8 new unit tests covering hook contracts and non-destructive installation.
+- `context_audit.py`: read-only startup-context audit. Reads real local config
+  (MCP tool definitions, skill descriptions, instruction files, hook count),
+  counts tokens via tokencore, reports a descending cost table vs a budget.
+  Never emits env values, API keys or tool schemas. 4 new unit tests.
 
 ## [2.0.0] - 2026-12-09
 

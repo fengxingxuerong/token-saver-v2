@@ -58,6 +58,19 @@ python ~/.workbuddy/skills/token-saver-v2/scripts/install_hooks.py
 
 > 这些 hook 是纯本地 Python，不联网、不读你的 key、不改对话内容——只在 `additionalContext` 里注入几句指导。
 
+### 启动上下文体检（先测量，再优化）
+
+```bash
+python ~/.workbuddy/skills/token-saver-v2/scripts/context_audit.py --budget 20000
+```
+
+只读扫描真实的 `~/.workbuddy/`：MCP 工具定义、skill 描述、指令文件（MEMORY.md / SOUL.md 等）、hook 数量，
+按 token 降序给出"谁在吃上下文"的账单，并对比预算。
+
+**隐私**：只统计名字和描述文本，不输出 env 值、API key、工具 schema 内容（有专门测试守着）。
+
+这一步回答的是"该先压哪里"——实测里 MEMORY.md 和 MCP 工具定义常常是大头，压 skill 描述往往是浪费。
+
 ### 其他 AI 智能体
 
 本产品的本质是 `SKILL.md`（给 AI 读的指令）+ `scripts/`（给 AI 调的脚本），不绑定特定平台：
@@ -86,6 +99,7 @@ python ~/.workbuddy/skills/token-saver-v2/scripts/install_hooks.py
 | 对比压缩前后真实成本 | "这两份 usage 哪个更省钱"           | `cost_report.py before.json after.json`    |
 | 可逆去重       | "把重复段落压成引用"                 | `ref_dedup.py pack <文件>`                   |
 | 缓存规划       | "帮我规划缓存前缀"                  | `cache_plan.py <p1> <p2>`                  |
+| 查谁在吃启动 token | "审计一下启动上下文"                  | `context_audit.py --budget 20000`          |
 | 检查能否省成本    | "跑一下质量门禁"                   | `python tests/gate.py`                     |
 
 **压缩中文必须带 `--query`**。散文段落没有锚点，缺 query 时按分数丢块，实测召回 0/4；带 query 时 4/4。
@@ -160,7 +174,7 @@ token-saver-v2/
 ├── README.md             本文件
 ├── LICENSE.txt           MIT 开源许可（默认）
 ├── LICENSE-commercial.txt 可选商业授权协议（双轨，不影响 MIT）
-├── scripts/               20 个可执行脚本（17 核心 + 3 hook 自动管理）
+├── scripts/               21 个可执行脚本（17 核心 + 3 hook + 1 审计）
 ├── tests/                单测 + 门禁 + A/B 回归
 ├── evidence/             真实 API 证据包与统计报告
 └── references/           技术来源与技巧库（按需加载）

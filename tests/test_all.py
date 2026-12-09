@@ -33,6 +33,7 @@ import session_trim  # noqa: E402
 import hook_precompact  # noqa: E402
 import hook_prompt_guard  # noqa: E402
 import install_hooks  # noqa: E402
+import context_audit  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import llm_ab_regression  # noqa: E402
@@ -602,6 +603,54 @@ class TestHooks(unittest.TestCase):
             for event in ("UserPromptSubmit", "PreCompact"):
                 cmds = [e["command"] for g in data["hooks"][event] for e in g["hooks"]]
                 self.assertEqual(len(cmds), 1, f"{event} duplicated")
+
+
+class TestContextAudit(unittest.TestCase):
+    def test_fake_home_counts_and_ordering(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "skills", "s1"))
+            open(os.path.join(d, "skills", "s1", "SKILL.md"), "w", encoding="utf-8").write(
+                '---\nname: s1\ndescription: "short"\n---\n')
+            open(os.path.join(d, "MEMORY.md"), "w", encoding="utf-8").write(
+                "x" * 4000)
+            rows, total = context_audit.build(d)
+            self.assertGreater(total, 0)
+            self.assertEqual(rows[0]["name"], "MEMORY.md")
+            self.assertEqual(rows[0]["tokens"], max(r["tokens"] for r in rows))
+
+    def test_secret_values_never_emitted(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as d:
+            secret = "sk-" + "a" * 60
+            cfg = {"mcpServers": {"svc": {
+                "command": "node", "args": ["x.js"],
+                "env": {"API_KEY": secret, "PORT": "3000"}}}}
+            _json.dump(cfg, open(os.path.join(d, "mcp.json"), "w", encoding="utf-8"))
+            rows, _ = context_audit.build(d)
+            text = _json.dumps(rows, ensure_ascii=False)
+            self.assertNotIn(secret, text)
+            self.assertNotIn("3000", text)
+            self.assertTrue(any(r["name"] == "mcp:svc" for r in rows))
+
+    def test_empty_home_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            rows, total = context_audit.build(d)
+            self.assertEqual(rows, [])
+            self.assertEqual(total, 0)
+            out = context_audit.render(rows, total, 100, 5)
+            self.assertIn("TOTAL", out)
+
+    def test_json_report_is_valid(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "SOUL.md"), "w", encoding="utf-8").write("be helpful")
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "context_audit.py"),
+                                "--home", d, "--json-report"],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+            payload = json.loads(r.stdout)
+            self.assertIn("total", payload)
+            self.assertIn("rows", payload)
+            self.assertIn("no secrets emitted", payload["note"])
 
 
 if __name__ == "__main__":
