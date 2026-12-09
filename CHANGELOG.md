@@ -15,6 +15,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LINE, so a single long Chinese paragraph repeated stays one line and the
   `[REFS]` appendix inflates tokens ~101%. Use only for repeated multi-line
   tool output. 2 new tests lock in the LCP behavior.
+- `load_endpoints` crashed with TypeError on malformed JSON configs (null,
+  scalar, or `endpoints` of the wrong type). Now degrades to "no endpoints".
+  1 new test covers null / number / string / bad-type inputs.
 
 ### Added
 - Automatic, non-triggered session management via WorkBuddy hooks. Install once

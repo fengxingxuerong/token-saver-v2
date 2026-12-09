@@ -282,6 +282,18 @@ class TestSessionTrim(unittest.TestCase):
 
 
 class TestRegressionHarness(unittest.TestCase):
+    def test_malformed_endpoint_config_degrades_to_empty(self):
+        # Blind test found: a JSON null / scalar crashed load_endpoints with
+        # TypeError mid-regression. Malformed config must mean "no endpoints".
+        with tempfile.TemporaryDirectory() as d:
+            for name, content in (("null", "null"), ("num", "123"),
+                                  ("str", '"hello"'),
+                                  ("badtype", '{"endpoints": "oops"}')):
+                p = os.path.join(d, name + ".json")
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(content)
+                self.assertEqual(llm_ab_regression.load_endpoints(p), [], name)
+
     def test_dry_run_writes_evidence_without_keys(self):
         with tempfile.TemporaryDirectory() as d:
             api = os.path.join(d, "endpoints.json")

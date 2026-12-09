@@ -275,7 +275,16 @@ def load_endpoints(path):
         return []
     with open(path, encoding="utf-8") as fh:
         cfg = json.load(fh)
-    items = cfg.get("endpoints", []) if isinstance(cfg, dict) else cfg
+    # Malformed configs (null / number / string) must degrade to "no endpoints",
+    # not crash with a TypeError mid-regression.
+    if isinstance(cfg, dict):
+        items = cfg.get("endpoints", [])
+    elif isinstance(cfg, list):
+        items = cfg
+    else:
+        items = []
+    if not isinstance(items, list):
+        items = []
     out = []
     for ep in items:
         if not isinstance(ep, dict):
