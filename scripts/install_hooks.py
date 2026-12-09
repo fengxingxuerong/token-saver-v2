@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""install_hooks.py — register token-saver-v2 hooks into WorkBuddy.
+
+Enables automatic, non-triggered token management: hooks run on every prompt
+submit and before every context compaction, without the user saying "省token".
+
+Safe by design:
+  - APPENDS to existing hooks; never overwrites other hooks (e.g. hindsight).
+  - Deduplicates by marker: only replaces this skill's own entries.
+  - Backs up settings.json before any write.
+  - --uninstall removes only this skill's entries.
+  - --dry-run prints the plan without writing.
+
+Usage:
+  python scripts/install_hooks.py [--settings PATH] [--dry-run]
+  python scripts/install_hooks.py --uninstall [--settings PATH]
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+import datetime
+
+MARKER = "token-saver-v2"
+HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
+HOOKS = {
+    "UserPromptSubmit": "hook_prompt_guard.py",
+    "PreCompact": "hook_precompact.py",
+}
+
+
+def default_settings():
+    return os.path.join(os.path.expanduser("~"), ".workbuddy", "settings.json")
+
+
+def hook_command(script_name):
+    # Quote paths with spaces; use sys.executable for a stable interpreter.
+    py = '"' + sys.executable + '"'
+    sc = '"' + os.path.join(HOOKS_DIR, script_name) + '"'
+    return py + " " + sc
+
+
+def is_ours(entry):
+    if not isinstance(entry, dict):
+        return False
+    cmd = str(entry.get("command", ""))
+    return MARKER in cmd or any(str(entry.get("command", "")).endswith(s) for s in HOOKS.values())
+
+
+def install(settings_path, dry_run=False):
+    data = {}
+    if os.path.isfile(settings_path):
+        with open(settings_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    hooks = data.setdefault("hooks", {})
+    changed = []
+    for event, script in HOOKS.items():
+        groups = hooks.setdefault(event, [])
+        # Remove only our own previous registrations (idempotent re-install).
+        kept_groups = []
+        for g in groups:
+            if not isinstance(g, dict):
+                kept_groups.append(g)
+                continue
+            entries = [e for e in g.get("hooks", []) if not is_ours(e)]
+            if entries:
+                g = dict(g)
+                g["hooks"] = entries
+                kept_groups.append(g)
+        new_entry = {
+            "type": "command",
+            "command": hook_command(script),
+            "timeout": 10,
+        }
+        # Attach to first group if present; else create one. matcher="" = all.
+        if kept_groups and isinstance(kept_groups[0], dict):
+            kept_groups[0] = dict(kept_groups[0])
+            kept_groups[0].setdefault("hooks", []).append(new_entry)
+        else:
+            kept_groups.append({"matcher": "", "hooks": [new_entry]})
+        hooks[event] = kept_groups
+        changed.append(event)
+
+    if dry_run:
+        print("[dry-run] would register hooks for:", ", ".join(changed))
+        print(json.dumps({k: hooks[k] for k in changed}, ensure_ascii=False, indent=2))
+        return 0
+
+    if os.path.isfile(settings_path):
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = settings_path + ".bak-" + stamp
+        shutil.copy2(settings_path, backup)
+        print("backup ->", backup)
+    with open(settings_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    print("installed hooks:", ", ".join(changed))
+    print("settings:", settings_path)
+    return 0
+
+
+def uninstall(settings_path, dry_run=False):
+    if not os.path.isfile(settings_path):
+        print("settings not found:", settings_path)
+        return 1
+    with open(settings_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    hooks = data.get("hooks", {})
+    removed = []
+    for event in HOOKS:
+        groups = hooks.get(event, [])
+        kept = []
+        hit = False
+        for g in groups:
+            if not isinstance(g, dict):
+                kept.append(g)
+                continue
+            entries = g.get("hooks", [])
+            remaining = [e for e in entries if not is_ours(e)]
+            if len(remaining) != len(entries):
+                hit = True
+            if remaining:
+                ng = dict(g)
+                ng["hooks"] = remaining
+                kept.append(ng)
+        hooks[event] = kept
+        if hit:
+            removed.append(event)
+
+    if dry_run:
+        print("[dry-run] would remove our hooks from:", ", ".join(removed) or "(none)")
+        return 0
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = settings_path + ".bak-" + stamp
+    shutil.copy2(settings_path, backup)
+    print("backup ->", backup)
+    with open(settings_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    print("removed hooks from:", ", ".join(removed) or "(none)")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--settings", default=default_settings())
+    ap.add_argument("--uninstall", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv)
+    if args.uninstall:
+        return uninstall(args.settings, args.dry_run)
+    return install(args.settings, args.dry_run)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

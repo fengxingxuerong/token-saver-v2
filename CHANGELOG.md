@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Automatic, non-triggered session management via WorkBuddy hooks. Install once
+  with `python scripts/install_hooks.py`; no user keyword required.
+  - `hook_prompt_guard.py` (UserPromptSubmit): injects a short nudge only on
+    vague revision requests, oversized prompts, or full-corpus rereads.
+  - `hook_precompact.py` (PreCompact): injects compaction guidance to preserve
+    facts, numbers, commands, paths, payloads, auth scope and pending TODOs.
+  - `install_hooks.py`: appends hooks to `~/.workbuddy/settings.json` without
+    overwriting existing hooks; supports `--uninstall` and `--dry-run`.
+- 8 new unit tests covering hook contracts and non-destructive installation.
+
 ## [2.0.0] - 2026-12-09
 
 First public MIT-licensed release. Evolved from an internal token-saving skill

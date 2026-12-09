@@ -33,6 +33,31 @@ AI 助手会读 `SKILL.md` 判断何时用哪个脚本，你不需要记住全�
 把整个 `token-saver-v2` 目录复制到 `~/.workbuddy/skills/` 下即可。  
 Windows 路径为 `C:\Users\<用户名>\.workbuddy\skills\`。
 
+### 自动生效（无需主动触发，WorkBuddy 推荐）
+
+skill 靠触发词加载，必须你说"省token"才生效。想要**装上就自动管住会话**，装一次 hooks：
+
+```bash
+python ~/.workbuddy/skills/token-saver-v2/scripts/install_hooks.py
+```
+
+安装器会：
+- 在 `~/.workbuddy/settings.json` 里**追加**两个 hook，**保留你已有的其他 hook**（如 hindsight）；
+- 写入前自动备份 settings.json；
+- 幂等——重复安装不会产生重复条目。
+
+装好后自动运行，不需要说任何触发词：
+
+| 事件 | 脚本 | 自动做什么 |
+|---|---|---|
+| `UserPromptSubmit`（每次提交） | `hook_prompt_guard.py` | 只在检测到"再优化一下"这类模糊指令、超长 prompt、全量重读时给一句提醒；平时零注入 |
+| `PreCompact`（上下文压缩前） | `hook_precompact.py` | 注入保留指导：事实/数字/命令/路径/payload/授权/待办逐字保留，只删填充和重复历史 |
+
+卸载：`python .../install_hooks.py --uninstall`（只移除本技能的 hook，不碰其他）。
+预览：`--dry-run`。
+
+> 这些 hook 是纯本地 Python，不联网、不读你的 key、不改对话内容——只在 `additionalContext` 里注入几句指导。
+
 ### 其他 AI 智能体
 
 本产品的本质是 `SKILL.md`（给 AI 读的指令）+ `scripts/`（给 AI 调的脚本），不绑定特定平台：
@@ -41,7 +66,7 @@ Windows 路径为 `C:\Users\<用户名>\.workbuddy\skills\`。
 |---|---|
 | Claude Code 等支持 skill 目录的 | 把整个目录放到对应 skills 路径（如 `~/.claude/skills/`），自动加载 |
 | 能读文件 + 执行命令的通用 agent | 先让它读 `SKILL.md`，再按其中命令表调用脚本（命令中的路径写全，或先 `cd` 到技能目录） |
-| 纯对话 API（无文件/命令执行） | 只能用到"输出铁律"文字规则，17 个脚本不可用 |
+| 纯对话 API（无文件/命令执行） | 只能用到"输出铁律"文字规则，脚本和 hook 均不可用 |
 
 脚本层是纯 Python 标准库，任何能跑 Python 3.8+ 的环境都能执行。
 
@@ -135,7 +160,7 @@ token-saver-v2/
 ├── README.md             本文件
 ├── LICENSE.txt           MIT 开源许可（默认）
 ├── LICENSE-commercial.txt 可选商业授权协议（双轨，不影响 MIT）
-├── scripts/               17 个可执行脚本（核心功能）
+├── scripts/               20 个可执行脚本（17 核心 + 3 hook 自动管理）
 ├── tests/                单测 + 门禁 + A/B 回归
 ├── evidence/             真实 API 证据包与统计报告
 └── references/           技术来源与技巧库（按需加载）

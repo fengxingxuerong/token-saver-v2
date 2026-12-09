@@ -5,6 +5,7 @@ import sys
 import io
 import json
 import tempfile
+import subprocess
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
 
@@ -29,6 +30,9 @@ import prompt_tune  # noqa: E402
 import minify_docs  # noqa: E402
 import cost_report  # noqa: E402
 import session_trim  # noqa: E402
+import hook_precompact  # noqa: E402
+import hook_prompt_guard  # noqa: E402
+import install_hooks  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import llm_ab_regression  # noqa: E402
@@ -531,6 +535,73 @@ class TestBoundaries(unittest.TestCase):
             for arm, ctx in arms.items():
                 for token in case["expect"]:
                     self.assertIn(token, ctx, f"{name}/{arm} lost {token}")
+
+
+class TestHooks(unittest.TestCase):
+    def test_precompact_context_contains_fact_guard(self):
+        ctx = hook_precompact.build_context({"trigger": "auto"})
+        self.assertIn("numbers", ctx)
+        self.assertIn("payload", ctx)
+        self.assertLess(len(ctx), 600)
+
+    def test_precompact_appends_custom_focus(self):
+        ctx = hook_precompact.build_context(
+            {"trigger": "manual", "custom_instructions": "keep auth scope"})
+        self.assertIn("keep auth scope", ctx)
+        self.assertIn("Manual compaction", ctx)
+
+    def test_prompt_guard_detects_vague_only(self):
+        self.assertIn("vague", hook_prompt_guard.build_context("再优化一下"))
+        self.assertEqual(hook_prompt_guard.build_context("写个排序函数"), "")
+
+    def test_prompt_guard_detects_reread_and_long(self):
+        self.assertIn("full-corpus", hook_prompt_guard.build_context("重新读一遍所有文件"))
+        self.assertIn("very long", hook_prompt_guard.build_context("x" * 5000))
+
+    def test_prompt_guard_non_string_prompt(self):
+        self.assertEqual(hook_prompt_guard.build_context(None), "")
+
+    def test_hook_cli_contract(self):
+        # malformed stdin must still return continue=true (never blocks)
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "hook_precompact.py")],
+                           input="not json", capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        out = json.loads(r.stdout)
+        self.assertTrue(out["continue"])
+
+    def test_install_hooks_preserves_others(self):
+        fake = {"hooks": {"UserPromptSubmit": [
+            {"hooks": [{"type": "command", "command": "node other.js"}]}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "settings.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(fake, f)
+            rc = install_hooks.install(p)
+            self.assertEqual(rc, 0)
+            data = json.load(open(p, encoding="utf-8"))
+            ups = data["hooks"]["UserPromptSubmit"]
+            cmds = [e["command"] for g in ups for e in g["hooks"]]
+            self.assertTrue(any("other.js" in c for c in cmds))
+            self.assertTrue(any("hook_prompt_guard" in c for c in cmds))
+            self.assertIn("PreCompact", data["hooks"])
+            # uninstall keeps the other hook
+            rc2 = install_hooks.uninstall(p)
+            self.assertEqual(rc2, 0)
+            data2 = json.load(open(p, encoding="utf-8"))
+            cmds2 = [e["command"] for g in data2["hooks"]["UserPromptSubmit"]
+                     for e in g["hooks"]]
+            self.assertTrue(any("other.js" in c for c in cmds2))
+            self.assertFalse(any("hook_prompt_guard" in c for c in cmds2))
+
+    def test_install_hooks_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "settings.json")
+            install_hooks.install(p)
+            install_hooks.install(p)
+            data = json.load(open(p, encoding="utf-8"))
+            for event in ("UserPromptSubmit", "PreCompact"):
+                cmds = [e["command"] for g in data["hooks"][event] for e in g["hooks"]]
+                self.assertEqual(len(cmds), 1, f"{event} duplicated")
 
 
 if __name__ == "__main__":
