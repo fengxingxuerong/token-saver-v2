@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [2.0.0] - 2026-12-09
+
+First public MIT-licensed release. Evolved from an internal token-saving skill
+into a distributable, self-verifying toolkit for AI agents.
+
+### Added
+- 17 offline, stdlib-only scripts: `fit`, `pack_repo`, `repo_map`, `ref_dedup`,
+  `minify_docs`, `cache_plan`, `cost_report`, `stats_gate`, `session_trim`,
+  `prompt_tune`, `index_docs`, `prune_check`, `compress_code`, `compress_text`,
+  `estimate_tokens`, `selfcheck`, `tokencore`.
+- One-shot quality gate (`tests/gate.py`) with 8 checks: 57 unit tests, SKILL.md
+  budget, script coverage, fact preservation, evidence key-safety, statistical
+  significance, no query leak, prose recall.
+- Real-API A/B evidence pack: 400 rows (20 cases x 4 models x 5 arms), with
+  prompt / completion / reasoning / cost measured separately from provider usage.
+- `cost_report.py`: compares two API usages, prefers provider `cost` over token
+  count, never claims "cheaper" without it.
+- Dual licensing: MIT by default (`LICENSE.txt`), optional commercial support
+  agreement kept separately (`LICENSE-commercial.txt`).
+- GitHub Actions CI: Python 3.8 / 3.12 / 3.13 matrix running the quality gate on
+  push and pull request.
+- `.gitignore` blocking endpoint configs, API key files, checkpoints and caches.
+
+### Changed
+- `llm_ab_regression.py` now reads OpenAI-compatible endpoints from a local JSON
+  config (`--api-file` or `$TOKEN_SAVER_API_FILE`) instead of vendor-specific
+  parsing. Keys stay in memory and never reach evidence files.
+- `minify_docs.py` ranked item selection replaced a blind `[:12]` cap; real-doc
+  accuracy went from 26/30 to 30/30. Cost benefit remains poor (-7.2%), so the
+  SKILL.md now restricts it to highly structured documents.
+- README documents honest results: prompt saving != cost saving; numbers do not
+  transfer across corpora, models or gateways.
+
+### Removed
+- Hard-coded local paths and vendor gateway identities from distributed code.
+- The obsolete evidence pack (2026-12-08T11:12): its baseline was 90.6%
+  repeated filler, 11/12 queries leaked the expected answer, and the median
+  used the wrong baseline. All numbers from it were invalidated.
+
+### Known limitations
+- Not an ML-based compressor (no LLMLingua torch/transformers); compression
+  ratios are not comparable to paper claims of 20x or 90-95%.
+- `pack_repo` trails `repomix --compress` on full-content packing (-16.2% vs
+  -45.3% on the same corpus).
+- Chinese prose needs `--query` in `fit`; without it recall was 0/4 in G8.
+- Cache profile multipliers are snapshots, not quotes; actual hits depend on
+  exact prefix reuse and the provider gateway.
+
+[2.0.0]: https://github.com/fengxingxuerong/token-saver-v2/releases/tag/v2.0.0
