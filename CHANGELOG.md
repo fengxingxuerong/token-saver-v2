@@ -15,6 +15,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `install_hooks.py`: appends hooks to `~/.workbuddy/settings.json` without
     overwriting existing hooks; supports `--uninstall` and `--dry-run`.
 - 8 new unit tests covering hook contracts and non-destructive installation.
+- PreCompact guidance upgraded to a 9-section structured summary skeleton
+  (intent, request, concepts, files/code, errors/fixes, process, user wording,
+  TODOs, next step), following Claude Code's auto-compaction practice. Also
+  instructs preserving the message prefix to keep prompt-cache hits. Kept
+  under 500 chars so the guidance itself does not inflate context.
 - `context_audit.py`: read-only startup-context audit. Reads real local config
   (MCP tool definitions, skill descriptions, instruction files, hook count),
   counts tokens via tokencore, reports a descending cost table vs a budget.
