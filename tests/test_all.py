@@ -138,6 +138,14 @@ class TestPackRepo(unittest.TestCase):
             self.assertLessEqual(kept, total)
             self.assertIn("tree:", out)
 
+    def test_gbk_file_is_packed_not_silently_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "legacy.md")
+            with open(p, "wb") as f:
+                f.write("# 旧制度\n审批人是王经理。\n".encode("gbk"))
+            out = pack_repo.build(d, budget=500)[0]
+            self.assertIn("王经理", out)
+
 
 class TestCachePlan(unittest.TestCase):
     def test_common_prefix(self):
@@ -348,6 +356,23 @@ class TestEstimateTokens(unittest.TestCase):
                 f.write("hello world")
             self.assertEqual(estimate_tokens.load(p), "hello world")
             self.assertEqual(estimate_tokens.load("no-such-file"), "no-such-file")
+
+    def test_gbk_and_bom_are_read_as_content(self):
+        # Blind test found: GBK file made load_input return the PATH STRING,
+        # so fit silently compressed a filename instead of the document.
+        with tempfile.TemporaryDirectory() as d:
+            gbk = os.path.join(d, "gbk.txt")
+            with open(gbk, "wb") as f:
+                f.write("退款审批人是王经理".encode("gbk"))
+            bom = os.path.join(d, "bom.txt")
+            with open(bom, "wb") as f:
+                f.write(b"\xef\xbb\xbf" + "审批人王经理\n".encode("utf-8"))
+            for path in (gbk, bom):
+                self.assertNotEqual(tokencore.load_input(path), path)
+                self.assertIn("王经理", tokencore.load_input(path))
+                self.assertNotIn("\ufeff", tokencore.load_input(path))
+                self.assertIn("王经理", compress_text.load(path))
+                self.assertIn("王经理", estimate_tokens.load(path))
 
     def test_cli_comparison(self):
         buf = io.StringIO()

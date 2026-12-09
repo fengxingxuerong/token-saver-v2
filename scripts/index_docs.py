@@ -58,8 +58,17 @@ def index_dir(path):
 
 
 def index_file(path):
-    with open(path, encoding='utf-8') as f:
-        lines = f.read().splitlines()
+    text = None
+    for enc in ('utf-8-sig', 'gbk', 'latin-1'):
+        try:
+            with open(path, encoding=enc) as f:
+                text = f.read()
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise OSError("cannot decode: " + path)
+    lines = text.splitlines()
     items = []
     for ln in lines:
         s = ln.strip()

@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- File loading silently misread GBK-encoded Chinese files: `load_input`
+  caught UnicodeDecodeError and returned the PATH STRING as if it were the
+  document, so fit compressed a filename while reporting success. Added
+  `read_text_file` with utf-8-sig → gbk → latin-1 fallback (BOM stripped).
+  Applied the same fallback to compress_text, estimate_tokens, index_docs,
+  compress_code, pack_repo, session_trim and repo_map (pack_repo previously
+  silently SKIPPED GBK files, losing them from repository packs entirely).
+  Blind test confirms GBK/BOM files now yield real content everywhere.
+  2 new tests lock in the behavior.
 - `longest_common_prefix` used line-level comparison only, so single-line
   prompts differing in a trailing number returned an empty prefix — cache
   planning silently reported 0 savings for the most common real-world case.

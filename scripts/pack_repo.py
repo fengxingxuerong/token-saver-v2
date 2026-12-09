@@ -70,10 +70,19 @@ def build(root, budget=None, query="", include=None, exclude=None,
     data = []
     original = 0
     for rel, full in items:
-        try:
-            with open(full, encoding="utf-8") as fh:
-                raw = fh.read()
-        except (OSError, UnicodeDecodeError):
+        # Blind test found GBK files were silently skipped (data loss in packs).
+        # Try encodings in order; only truly unreadable files are skipped.
+        raw = None
+        for enc in ("utf-8-sig", "gbk", "latin-1"):
+            try:
+                with open(full, encoding=enc) as fh:
+                    raw = fh.read()
+                break
+            except UnicodeDecodeError:
+                continue
+            except OSError:
+                break
+        if raw is None:
             continue
         tc = count_tokens(raw)[0]
         original += tc

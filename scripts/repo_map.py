@@ -38,10 +38,23 @@ def _sig(args):
     return ",".join(names)
 
 
+def _read_source(path):
+    text = None
+    for enc in ("utf-8-sig", "gbk", "latin-1"):
+        try:
+            with open(path, encoding=enc) as fh:
+                text = fh.read()
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise OSError("cannot decode: " + path)
+    return text
+
+
 def py_info(path):
     try:
-        with open(path, encoding="utf-8") as fh:
-            src = fh.read()
+        src = _read_source(path)
         tree = ast.parse(src)
     except Exception:
         return [], []
@@ -65,8 +78,7 @@ def py_info(path):
 
 def js_info(path):
     try:
-        with open(path, encoding="utf-8") as fh:
-            src = fh.read()
+        src = _read_source(path)
     except Exception:
         return [], []
     imports = re.findall(r"(?:from|require\()\s*['\"]([\w@./-]+)", src)
@@ -156,8 +168,7 @@ def main(argv=None):
     original = 0
     for p in collect(root):
         try:
-            with open(p, encoding="utf-8") as fh:
-                original += count_tokens(fh.read())[0]
+            original += count_tokens(_read_source(p))[0]
         except OSError:
             pass
     rc["original_tokens"] = original

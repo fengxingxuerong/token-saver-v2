@@ -39,9 +39,13 @@ SYM = {'支持': '✓', '不支持': '✗', '不建议': '✗', '推荐': '✓',
 
 
 def load(arg):
-    if os.path.exists(arg):
-        with open(arg, encoding='utf-8') as f:
-            return f.read()
+    if os.path.isfile(arg):
+        for enc in ('utf-8-sig', 'gbk', 'latin-1'):
+            try:
+                with open(arg, encoding=enc) as f:
+                    return f.read()
+            except UnicodeDecodeError:
+                continue
     return arg
 
 

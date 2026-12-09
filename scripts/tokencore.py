@@ -58,14 +58,31 @@ def count_tokens(text):
     return int(cjk * 1.6 + non / 4.0 + 0.5), "approx"
 
 
+def read_text_file(path):
+    """Read a text file with encoding fallback for Chinese Windows.
+
+    Blind test found: a GBK-encoded Chinese file raised UnicodeDecodeError,
+    and load_input silently fell back to returning the PATH STRING as if it
+    were content — compression then operated on the filename. Never do that.
+    utf-8-sig strips BOM; gbk covers legacy Chinese Windows; latin-1 is a
+    guaranteed last resort so a real file is never treated as literal text.
+    """
+    last = None
+    for enc in ("utf-8-sig", "gbk", "latin-1"):
+        try:
+            with open(path, encoding=enc) as f:
+                return f.read()
+        except (UnicodeDecodeError, LookupError) as exc:
+            last = exc
+        except OSError as exc:
+            raise  # real I/O errors must surface
+    raise last if last else OSError(path)
+
+
 def load_input(arg):
     """Read file if path exists, otherwise treat arg as literal text."""
-    try:
-        if os.path.isfile(arg):
-            with open(arg, encoding="utf-8") as f:
-                return f.read()
-    except (OSError, ValueError):
-        pass
+    if isinstance(arg, str) and os.path.isfile(arg):
+        return read_text_file(arg)
     return arg
 
 

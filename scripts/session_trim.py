@@ -51,10 +51,17 @@ def build(root, budget=1200, files=None):
     original = 0
     items = []
     for p in paths:
-        try:
-            with open(p, encoding="utf-8") as fh:
-                text = fh.read()
-        except (OSError, UnicodeDecodeError):
+        text = None
+        for enc in ("utf-8-sig", "gbk", "latin-1"):
+            try:
+                with open(p, encoding=enc) as fh:
+                    text = fh.read()
+                break
+            except UnicodeDecodeError:
+                continue
+            except OSError:
+                break
+        if text is None:
             continue
         t, _ = count_tokens(text)
         original += t

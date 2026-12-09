@@ -106,7 +106,15 @@ def main():
         lang = args[i + 1]
         args = [a for j, a in enumerate(args) if j not in (i, i + 1)]
     path = args[0]
-    text = open(path, encoding='utf-8').read()
+    text = None
+    for enc in ('utf-8-sig', 'gbk', 'latin-1'):
+        try:
+            text = open(path, encoding=enc).read()
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise OSError("cannot decode: " + path)
     if lang == 'auto':
         ext = os.path.splitext(path)[1].lstrip('.')
         lang = {'py': 'py', 'js': 'js', 'ts': 'ts', 'java': 'java',
