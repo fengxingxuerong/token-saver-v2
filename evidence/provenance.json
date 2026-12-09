@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-07T07:31:50+08:00",
+  "method": "GitHub REST API GET /repos/{owner}/{repo}; stargazers_count / license.spdx_id / pushed_at recorded verbatim",
+  "verified_this_run": true,
+  "repositories": [
+    {
+      "repo": "microsoft/LLMLingua",
+      "claimed_stars": 6969,
+      "api_stars": 6969,
+      "license": "MIT",
+      "pushed_at": "2026-11-30T16:45:51Z",
+      "claim": "README: up to 20x compression with minimal performance loss",
+      "source": "https://api.github.com/repos/microsoft/LLMLingua"
+    },
+    {
+      "repo": "snchimata/tokenfold",
+      "claimed_stars": 636,
+      "api_stars": 636,
+      "license": "Apache-2.0",
+      "pushed_at": "2026-12-06T00:54:39Z",
+      "claim": "fit(target_tokens) hard budget + require_met receipt",
+      "source": "https://api.github.com/repos/snchimata/tokenfold"
+    },
+    {
+      "repo": "ojuschugh1/sqz",
+      "claimed_stars": 680,
+      "api_stars": 680,
+      "license": "Apache-2.0",
+      "pushed_at": "2026-11-12T11:31:45Z",
+      "claim": "3003 compressions / 178442 tokens saved / avg 24.7% / max 92%",
+      "source": "https://api.github.com/repos/ojuschugh1/sqz"
+    },
+    {
+      "repo": "yamadashy/repomix",
+      "claimed_stars": 29668,
+      "api_stars": 29672,
+      "license": "MIT",
+      "pushed_at": "2026-12-06T08:27:49Z",
+      "claim": "repo packing + token counter + fail-closed budget",
+      "source": "https://api.github.com/repos/yamadashy/repomix"
+    },
+    {
+      "repo": "Aider-AI/aider",
+      "claimed_stars": 50381,
+      "api_stars": 50381,
+      "license": "Apache-2.0",
+      "pushed_at": "2026-05-22T14:02:20Z",
+      "claim": "repo map with class/function signatures, ~1k map tokens",
+      "source": "https://api.github.com/repos/Aider-AI/aider"
+    },
+    {
+      "repo": "usewhale/Whale",
+      "claimed_stars": 933,
+      "api_stars": 933,
+      "license": "MIT",
+      "pushed_at": "2026-10-14T09:26:28Z",
+      "claim": "~98% prompt cache hit (README claim)",
+      "source": "https://api.github.com/repos/usewhale/Whale"
+    },
+    {
+      "repo": "openai/tiktoken",
+      "claimed_stars": 19792,
+      "api_stars": 19792,
+      "license": "MIT",
+      "pushed_at": "2026-11-08T08:48:20Z",
+      "claim": "BPE tokenizer used for real token counting",
+      "source": "https://api.github.com/repos/openai/tiktoken"
+    },
+    {
+      "repo": "marv1nnnnn/llm-min.txt",
+      "claimed_stars": null,
+      "api_stars": 672,
+      "license": "MIT",
+      "pushed_at": "2025-10-05T07:16:26Z",
+      "claim": "SKF structured format, 90-95% doc reduction (README claim)",
+      "source": "https://api.github.com/repos/marv1nnnnn/llm-min.txt"
+    },
+    {
+      "repo": "stanfordnlp/dspy",
+      "claimed_stars": null,
+      "api_stars": 39395,
+      "license": "MIT",
+      "pushed_at": "2026-12-06T14:11:32Z",
+      "claim": "programming-not-prompting; local prompt_tune.py is static only",
+      "source": "https://api.github.com/repos/stanfordnlp/dspy"
+    },
+    {
+      "repo": "wilpel/caveman-compression",
+      "claimed_stars": null,
+      "api_stars": 1134,
+      "license": null,
+      "pushed_at": "2025-12-03T17:04:50Z",
+      "claim": "no declared license -> no code copied",
+      "source": "https://api.github.com/repos/wilpel/caveman-compression"
+    }
+  ],
+  "unverified_this_run": [
+    {
+      "claim": "Anthropic prompt caching: 5m write 1.25x, 1h write 2.0x, hit 0.1x; Fable/Mythos 5.1 hit 0.025x exception",
+      "url": "https://platform.claude.com/docs/zh-CN/build-with-claude/prompt-caching",
+      "status": "not_rechecked_this_run"
+    },
+    {
+      "claim": "OpenAI GPT-6 better prompt caching: up to 90% discount, 30 min reuse",
+      "url": "https://openai.com/zh-Hant/index/better-prompt-caching-for-gpt-6",
+      "status": "not_rechecked_this_run"
+    },
+    {
+      "claim": "DeepSeek pricing: flash cache hit $0.003 / miss $0.15 per 1M tokens; pro hit $0.022 / miss $0.66",
+      "url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "status": "not_rechecked_this_run"
+    }
+  ],
+  "note": "star counts drift over time; repomix 29668 in GITHUB_FUSION.md vs 29672 in this snapshot is normal. License values come from the API license.spdx_id field. Provider cache discounts are snapshots, not quotes."
+}

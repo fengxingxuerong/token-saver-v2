@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""token-saver v2 self-tests (stdlib unittest). Run: python tests/test_all.py"""
+import os
+import sys
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout, redirect_stderr
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(ROOT, "scripts")
+sys.path.insert(0, SCRIPTS)
+
+import tokencore  # noqa: E402
+import fit  # noqa: E402
+import ref_dedup  # noqa: E402
+import repo_map  # noqa: E402
+import pack_repo  # noqa: E402
+import cache_plan  # noqa: E402
+import compress_text  # noqa: E402
+import compress_code  # noqa: E402
+import estimate_tokens  # noqa: E402
+import index_docs  # noqa: E402
+import prune_check  # noqa: E402
+import selfcheck  # noqa: E402
+import stats_gate  # noqa: E402
+import prompt_tune  # noqa: E402
+import minify_docs  # noqa: E402
+import cost_report  # noqa: E402
+import session_trim  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import llm_ab_regression  # noqa: E402
+
+
+class TestCore(unittest.TestCase):
+    def test_count_tokens_mode(self):
+        n, mode = tokencore.count_tokens("token saver 中文测试 123")
+        self.assertGreater(n, 0)
+        self.assertIn(mode, ("real", "approx"))
+
+    def test_query_terms(self):
+        terms = tokencore.term_set("SQL 注入 payload")
+        self.assertTrue(any("sql" in t for t in terms))
+
+
+class TestFit(unittest.TestCase):
+    TEXT = """# 漏洞 A\n\nSQL 注入 payload 见 /api?id=1，返回 500 状态码，2026-12-07 复现成功。\n\n普通描述文字没有锚点也没有关键信息，可以删掉。\n\n# 漏洞 B\n\n文件上传绕过：Content-Type: image/png，路径 /upload.php，状态码 200。\n\n再写一段无关紧要的填充内容，用于测试预算裁剪是否生效。\n"""
+
+    def test_budget_and_receipt(self):
+        out, kept, dropped = fit.build_output(self.TEXT, budget=180, query="SQL 注入")
+        n, _ = tokencore.count_tokens(out)
+        self.assertLessEqual(n, 180)
+        self.assertGreater(kept, 0)
+        self.assertIn("SQL", out)
+
+    def test_budget_expression(self):
+        base, _ = tokencore.count_tokens(self.TEXT)
+        self.assertEqual(fit.parse_budget(f"+{base}", self.TEXT), base * 2)
+        self.assertEqual(fit.parse_budget("*0.5", self.TEXT), max(1, int(base * 0.5)))
+
+    def test_strict_exit_code(self):
+        with redirect_stdout(io.StringIO()):
+            rc = fit.main([self.TEXT, "--budget", "1", "--strict", "--json-report"])
+        self.assertEqual(rc, 2)
+
+    def test_ratio_mode(self):
+        out, kept, dropped = fit.build_output(self.TEXT, None, "", 0.4, "strong", None)
+        self.assertIn("kept", out)
+        self.assertGreater(kept, 0)
+
+
+class TestRefDedup(unittest.TestCase):
+    def test_roundtrip_exact(self):
+        long = "GET /api/v1/endpoint?param=value HTTP/1.1 200 OK " * 3
+        text = "line one\n" + long + "\nline three\n" + long + "\n"
+        packed, n = ref_dedup.pack(text, min_len=60)
+        self.assertEqual(n, 1)
+        self.assertLess(len(packed), len(text) * 2)
+        self.assertEqual(ref_dedup.expand(packed), text)
+
+    def test_receipt_has_ref_token_cost(self):
+        long = "POST /api/v2/orders with bearer token and json body " * 4
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            ref_dedup.main(["pack", "x\n" + long + "\ny\n" + long + "\n",
+                            "--min-len", "40", "--json-report"])
+        import json as _json
+        rc = _json.loads(buf.getvalue())
+        self.assertGreaterEqual(rc["ref_token_cost"], 0)
+
+
+class TestRepoMap(unittest.TestCase):
+    def test_extracts_symbols_and_respects_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "demo.py"), "w", encoding="utf-8") as f:
+                f.write("from os import path\nclass Demo:\n    def run(self, a, b=1):\n        return a\n")
+            out, kept, total = repo_map.build(d, budget=300, query="demo")
+            self.assertEqual(total, 1)
+            self.assertGreaterEqual(kept, 1)
+            self.assertIn("Demo", out)
+            self.assertIn("run", out)
+
+
+class TestPackRepo(unittest.TestCase):
+    def test_ignore_and_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".git"))
+            with open(os.path.join(d, ".git", "secret"), "w", encoding="utf-8") as f:
+                f.write("SHOULD_NOT_APPEAR")
+            with open(os.path.join(d, "a.md"), "w", encoding="utf-8") as f:
+                f.write("# A\nhello world\n")
+            with open(os.path.join(d, "b.py"), "w", encoding="utf-8") as f:
+                f.write("def f():\n    return 1\n")
+            out, kept, total, original = pack_repo.build(d, budget=200, query="a")
+            self.assertNotIn("SHOULD_NOT_APPEAR", out)
+            self.assertLessEqual(kept, total)
+            self.assertIn("tree:", out)
+
+
+class TestCachePlan(unittest.TestCase):
+    def test_common_prefix(self):
+        sysprompt = "\n".join(f"rule {i}: keep the output deterministic and short." for i in range(20))
+        p1 = sysprompt + "\nquestion one"
+        p2 = sysprompt + "\nquestion two"
+        out, info = cache_plan.build([p1, p2], discount=0.1, write_mult=1.25)
+        self.assertGreater(info["prefix_tokens"], 0)
+        self.assertGreater(info["saved_tokens"], 0)
+        self.assertIn("[cache-plan]", out)
+
+    def test_cli_does_not_treat_flags_as_prompts(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cache_plan.main(["rule 1: keep short", "rule 1: keep short\nq: sql", "--json-report"])
+        info = json.loads(buf.getvalue())
+        self.assertEqual(rc, 0)
+        self.assertEqual(info["prompts"], 2)
+
+
+class TestProviderProfiles(unittest.TestCase):
+    def test_deepseek_profile_discount(self):
+        sysprompt = "\n".join(f"rule {i}: keep deterministic short output." for i in range(15))
+        _, info = cache_plan.build([sysprompt + "\nq1", sysprompt + "\nq2"],
+                                   provider="deepseek-flash")
+        self.assertAlmostEqual(info["discount"], 0.02)
+        self.assertEqual(info["provider"], "deepseek-flash")
+
+    def test_anthropic_1h_write(self):
+        _, info = cache_plan.build(["a", "b"], provider="anthropic", ttl="1h")
+        self.assertEqual(info["write_mult"], 2.0)
+        self.assertEqual(info["ttl"], "1h")
+
+    def test_list_profiles(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cache_plan.main(["--list-profiles"])
+        self.assertEqual(rc, 0)
+        self.assertIn("deepseek-flash", buf.getvalue())
+
+
+class TestPackStrict(unittest.TestCase):
+    def test_strict_fails_when_budget_unmet(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "a.md"), "w", encoding="utf-8") as f:
+                f.write("# A\n" + ("long content " * 120))
+            buf = io.StringIO()
+            with redirect_stdout(buf), redirect_stderr(io.StringIO()):
+                rc = pack_repo.main([d, "--budget", "1", "--strict", "--json-report"])
+            self.assertEqual(rc, 2)
+
+
+class TestPromptTune(unittest.TestCase):
+    def test_selects_best_variant(self):
+        with tempfile.TemporaryDirectory() as d:
+            vp = os.path.join(d, "variants.json")
+            ep = os.path.join(d, "evals.jsonl")
+            with open(vp, "w", encoding="utf-8") as f:
+                json.dump([
+                    {"name": "bad", "prompt": "写一段话"},
+                    {"name": "good", "prompt": "结论先行|结构化输出|删寒暄|输入：{input}"},
+                ], f, ensure_ascii=False)
+            with open(ep, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"input": "总结", "expect": ["结论先行", "结构化输出"], "forbid": []}, ensure_ascii=False) + "\n")
+            with redirect_stdout(io.StringIO()):
+                rc = prompt_tune.main(["--variants", vp, "--evals", ep, "--json-report"])
+            self.assertEqual(rc, 0)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                prompt_tune.main(["--variants", vp, "--evals", ep, "--json-report"])
+            info = json.loads(buf.getvalue())
+            self.assertEqual(info["best"], "good")
+
+
+class TestMinifyDocs(unittest.TestCase):
+    def test_structured_output_and_budget(self):
+        text = "# 漏洞A\n\n- payload: /api?id=1\n- 状态码 500\n\n# 漏洞B\n\n- 上传绕过 /upload.php\n"
+        out, rc = minify_docs.build(text, budget=300, query="漏洞")
+        self.assertIn("D001", out)
+        self.assertIn("[DECODE]", out)
+        self.assertLessEqual(rc["final_tokens"], 300)
+
+
+class TestCostReport(unittest.TestCase):
+    BEFORE = {"usage": {
+        "prompt_tokens": 642, "completion_tokens": 112, "total_tokens": 754,
+        "completion_tokens_details": {"reasoning_tokens": 97},
+        "cost": 8.36e-6,
+    }}
+    AFTER = {"usage": {
+        "prompt_tokens": 315, "completion_tokens": 395, "total_tokens": 710,
+        "completion_tokens_details": {"reasoning_tokens": 380},
+        "cost": 2.99e-5,
+    }}
+
+    def test_usage_summary_extracts_reasoning_and_cost(self):
+        s = tokencore.usage_summary(self.BEFORE)
+        self.assertEqual(s["reasoning_tokens"], 97)
+        self.assertAlmostEqual(s["cost"], 8.36e-6)
+
+    def test_verdict_prefers_cost(self):
+        rc = tokencore.compare_usage(self.BEFORE, self.AFTER)
+        self.assertEqual(rc["verdict"], "更贵")
+        self.assertEqual(rc["prompt_saved"], 327)
+        self.assertEqual(rc["reasoning_delta"], 283)
+        self.assertLess(rc["cost_saved"], 0)
+
+    def test_verdict_saving_case(self):
+        after = {"usage": {"prompt_tokens": 228, "completion_tokens": 10,
+                           "total_tokens": 238, "cost": 6.94e-5}}
+        rc = tokencore.compare_usage({"usage": {"prompt_tokens": 615,
+            "completion_tokens": 10, "total_tokens": 625, "cost": 1.78e-4}}, after)
+        self.assertEqual(rc["verdict"], "省钱")
+
+    def test_fallback_without_cost(self):
+        rc = tokencore.compare_usage(
+            {"usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}},
+            {"usage": {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60}})
+        self.assertEqual(rc["verdict"], "省 token")
+        self.assertIn("no cost field", rc["basis"])
+
+    def test_cli(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cost_report.main([json.dumps(self.BEFORE), json.dumps(self.AFTER)])
+        self.assertEqual(rc, 0)
+        self.assertIn("更贵", buf.getvalue())
+
+
+class TestSessionTrim(unittest.TestCase):
+    def test_read_only_budgeted_index(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "CLAUDE.md"), "w", encoding="utf-8") as f:
+                f.write("# Rules\n\n- keep short\n- no filler\n")
+            with open(os.path.join(d, "MEMORY.md"), "w", encoding="utf-8") as f:
+                f.write("# Memory\n\n- project token-saver\n")
+            out, rc = session_trim.build(d, budget=300)
+            self.assertIn("CLAUDE.md", out)
+            self.assertTrue(rc["read_only"])
+            self.assertLessEqual(rc["final_tokens"], 300)
+            self.assertGreaterEqual(rc["files"], 1)
+
+
+class TestRegressionHarness(unittest.TestCase):
+    def test_dry_run_writes_evidence_without_keys(self):
+        with tempfile.TemporaryDirectory() as d:
+            api = os.path.join(d, "endpoints.json")
+            fake1 = "sk-" + "a" * 64
+            fake2 = "rc-" + "b" * 32
+            cfg = {"endpoints": [
+                {"name": "vendor-a/model-x", "base": "https://a.example/v1/chat/completions",
+                 "model": "model-x", "keys": [fake1]},
+                {"name": "vendor-b/model-y", "base": "https://b.example/v1/chat/completions",
+                 "model": "model-y", "keys": [fake2]},
+            ]}
+            with open(api, "w", encoding="utf-8") as f:
+                json.dump(cfg, f)
+            out = os.path.join(d, "evidence")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = llm_ab_regression.main(["--api-file", api, "--out", out,
+                                             "--cases", "refund", "--models", "2",
+                                             "--dry-run"])
+            self.assertEqual(rc, 0)
+            jp = os.path.join(out, "ab_results.json")
+            rp = os.path.join(out, "REPORT.md")
+            self.assertTrue(os.path.exists(jp) and os.path.exists(rp))
+            with open(jp, encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.assertGreater(data["summary"]["total"], 0)
+            with open(rp, encoding="utf-8") as fh:
+                report = fh.read()
+            self.assertNotIn("sk-", report)
+            self.assertNotIn("rc-", report)
+
+
+class TestLegacyScript(unittest.TestCase):
+    def test_compress_text(self):
+        raw = "需要注意的是，这是一段测试文本。\n需要注意的是，这是一段测试文本。\n\n"
+        out = compress_text.compress_text(raw, "strong")
+        self.assertLess(len(out), len(raw))
+
+
+class TestEstimateTokens(unittest.TestCase):
+    def test_count_modes_and_empty(self):
+        for text in ("", "hello", "中文测试"):
+            n, mode = estimate_tokens.count_tokens(text)
+            self.assertIsInstance(n, int)
+            self.assertIn(mode, ("real", "approx"))
+        self.assertEqual(estimate_tokens.count_tokens("")[0], 0)
+
+    def test_load_file_vs_literal(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.txt")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("hello world")
+            self.assertEqual(estimate_tokens.load(p), "hello world")
+            self.assertEqual(estimate_tokens.load("no-such-file"), "no-such-file")
+
+    def test_cli_comparison(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            estimate_tokens.main()  # no args -> usage, no crash
+        self.assertIn("用法", buf.getvalue())
+
+
+class TestCompressCode(unittest.TestCase):
+    def test_py_comment_not_in_string(self):
+        src = 'url = "http://a#b"\n# real comment\nx = 1  # tail\n'
+        out = compress_code.compress_code(src, "py")
+        self.assertIn('http://a#b', out)
+        self.assertNotIn('real comment', out)
+        self.assertNotIn('tail', out)
+
+    def test_js_block_and_line_comments(self):
+        src = 'const s = "a//b";\n/* block\ncomment */\n// line\nlet x = 1;\n'
+        out = compress_code.compress_code(src, "js")
+        self.assertIn('a//b', out)
+        self.assertNotIn('block', out)
+        self.assertNotIn('line', out)
+        self.assertIn('let x = 1;', out)
+
+    def test_blank_line_folding_and_rstrip(self):
+        src = "a = 1   \n\n\n\nb = 2   \n"
+        out = compress_code.compress_code(src, "py")
+        self.assertIn("a = 1", out)
+        self.assertIn("b = 2", out)
+        self.assertNotIn("   ", out)
+        self.assertLess(out.count("\n"), src.count("\n"))
+
+
+class TestIndexDocs(unittest.TestCase):
+    def test_index_dir_skips_hidden_and_sorts(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("b.py", "a.md", ".hidden"):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write("x")
+            os.makedirs(os.path.join(d, "sub"))
+            with open(os.path.join(d, "sub", "c.txt"), "w", encoding="utf-8") as f:
+                f.write("x")
+            idx = index_docs.index_dir(d)
+            self.assertIn("{a.md,b.py}", idx)
+            self.assertNotIn(".hidden", idx)
+            self.assertIn("sub:", idx)
+
+    def test_index_file_extracts_headings_and_bullets(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "doc.md")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("# Title\n\nplain text\n\n- first\n* second\n3. third\n")
+            idx = index_docs.index_file(p)
+            self.assertEqual(idx, "Title | first | second | third")
+
+    def test_collect_flat_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "z.md"), "w", encoding="utf-8") as f:
+                f.write("z")
+            out = []
+            index_docs.collect(d, out)
+            self.assertEqual(out, ["z.md"])
+
+
+class TestPruneCheck(unittest.TestCase):
+    def test_keep_filters_heavy_list(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            prune_check.main()  # uses sys.argv of test runner; may keep none
+        self.assertIn("可关闭连接器", buf.getvalue())
+        self.assertIn("预估回收", buf.getvalue())
+
+    def test_heavy_list_has_no_duplicates(self):
+        self.assertEqual(len(prune_check.HEAVY), len(set(prune_check.HEAVY)))
+        self.assertGreater(prune_check.PER_SERVER, 0)
+
+
+class TestSelfCheck(unittest.TestCase):
+    def test_budget_flag_on_oversized_skill(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("x " * 12000)  # >1000 tokens under both real and approx counting
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                selfcheck.main([d])
+            self.assertIn("⚠超1000", buf.getvalue())
+            self.assertIn("总计", buf.getvalue())
+
+    def test_normal_skill_no_flag(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            selfcheck.main([ROOT])
+        self.assertNotIn("⚠超1000", buf.getvalue())
+
+
+class TestStatsGate(unittest.TestCase):
+    def test_sign_test_all_positive(self):
+        r = stats_gate.sign_test([10, 20, 30])
+        self.assertEqual(r["positive"], 3)
+        self.assertEqual(r["negative"], 0)
+        # n=3 all-positive => p=0.25; small samples must NOT be called significant.
+        self.assertAlmostEqual(r["p_two_sided"], 0.25)
+        self.assertFalse(r["significant"])
+        big = stats_gate.sign_test([1] * 10)
+        self.assertLess(big["p_two_sided"], 0.05)
+        self.assertTrue(big["significant"])
+
+    def test_sign_test_mixed_and_ties(self):
+        r = stats_gate.sign_test([5, -3, 0, 7])
+        self.assertEqual(r["positive"], 2)
+        self.assertEqual(r["negative"], 1)
+        self.assertEqual(r["ties"], 1)
+        self.assertGreater(r["p_two_sided"], 0.05)
+
+    def test_sign_test_empty(self):
+        r = stats_gate.sign_test([])
+        self.assertEqual(r["n"], 0)
+        self.assertIsNone(r["p_two_sided"])
+
+    def test_bootstrap_ci_reproducible(self):
+        vals = [10, 20, 30, 40, 50]
+        a = stats_gate.bootstrap_ci(vals, iters=500, seed=7)
+        b = stats_gate.bootstrap_ci(vals, iters=500, seed=7)
+        self.assertEqual(a, b)
+        self.assertLessEqual(a["low"], a["high"])
+
+    def test_paired_diffs_and_analyze(self):
+        results = [
+            {"case": "c1", "model": "m", "arm": "original", "prompt_tokens": 100},
+            {"case": "c1", "model": "m", "arm": "fit", "prompt_tokens": 60},
+            {"case": "c2", "model": "m", "arm": "original", "prompt_tokens": 200},
+            {"case": "c2", "model": "m", "arm": "fit", "prompt_tokens": 150},
+            {"case": "c3", "model": "m", "arm": "fit", "prompt_tokens": 30, "error": "429"},
+        ]
+        self.assertEqual(stats_gate.paired_diffs(results, "fit"), [40.0, 50.0])
+        stats = stats_gate.analyze(results, iters=100)
+        self.assertEqual(stats["arms"]["fit"]["n_pairs"], 2)
+        self.assertFalse(stats["arms"]["fit"]["sign_test"]["significant"])  # n=2, p=0.5
+
+    def test_real_evidence_significant(self):
+        with open(os.path.join(ROOT, "evidence", "ab_results.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        stats = stats_gate.analyze(data["results"], iters=200)
+        for arm in ("fit", "minify"):
+            st = stats["arms"][arm]["sign_test"]
+            self.assertGreaterEqual(st["positive"], 40)
+            self.assertTrue(st["significant"])
+
+
+class TestBoundaries(unittest.TestCase):
+    """Edge cases: empty inputs, degenerate budgets, malformed usage, hidden files."""
+
+    def test_fit_zero_and_huge_budget(self):
+        text = "# A\n\nkey 2026-12-31 value\n"
+        with redirect_stdout(io.StringIO()):
+            rc = fit.main([text, "--budget", "0", "--strict", "--json-report"])
+        self.assertEqual(rc, 2)
+        out, kept, dropped = fit.build_output(text, budget=100000, query="key")
+        self.assertIn("2026-12-31", out)
+
+    def test_fit_negative_budget_clamps(self):
+        self.assertEqual(fit.parse_budget("-5", "abc"), max(1, -5))
+
+    def test_ref_dedup_short_text_no_collapse(self):
+        text = "short\n"
+        packed, n = ref_dedup.pack(text, min_len=200)
+        self.assertEqual(n, 0)
+        self.assertEqual(ref_dedup.expand(packed), text)
+
+    def test_pack_repo_empty_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            out, kept, total, original = pack_repo.build(d, budget=100, query="")
+            self.assertEqual(total, 0)
+            self.assertIn("tree:", out)
+
+    def test_minify_docs_empty(self):
+        out, rc = minify_docs.build("", budget=100, query="")
+        self.assertLessEqual(rc["final_tokens"], 100)
+
+    def test_cache_plan_single_prompt(self):
+        out, info = cache_plan.build(["only one prompt"], discount=0.1, write_mult=1.25)
+        self.assertEqual(info["prefix_tokens"], 0)
+        self.assertEqual(info["prompts"], 1)
+
+    def test_usage_summary_malformed(self):
+        for raw in (None, {}, "not a dict", {"usage": "bad"}):
+            s = tokencore.usage_summary(raw)
+            self.assertEqual(s["prompt_tokens"], 0)
+            self.assertIsNone(s["cost"])
+
+    def test_compare_usage_missing_usage(self):
+        rc = tokencore.compare_usage({}, {})
+        self.assertEqual(rc["verdict"], "数据不足")
+        self.assertIn("missing", rc["basis"])
+
+    def test_index_docs_missing_path(self):
+        self.assertEqual(index_docs.index_dir("/no/such/path"), "")
+
+    def test_compress_code_unknown_lang_keeps_hash(self):
+        src = "x = 1 # note\n"
+        out = compress_code.compress_code(src, "unknown")
+        self.assertIn("#", out)
+
+    def test_session_trim_empty_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            out, rc = session_trim.build(d, budget=100)
+            self.assertEqual(rc["files"], 0)
+            self.assertIn("[session-trim]", out)
+
+    def test_ab_result_expect_survives_compression(self):
+        for name, case in llm_ab_regression.CASES.items():
+            arms, _, _ = llm_ab_regression.build_arms(case)
+            for arm, ctx in arms.items():
+                for token in case["expect"]:
+                    self.assertIn(token, ctx, f"{name}/{arm} lost {token}")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,307 @@
+{
+  "generated_at": "2026-12-08T17:04:05",
+  "method": "exact two-sided sign test on paired deltas; bootstrap median CI (stdlib only)",
+  "arms": {
+    "fit": {
+      "n_pairs": 79,
+      "mean_saved": 1136.7,
+      "median_saved": 380.0,
+      "min_saved": 335.0,
+      "max_saved": 3092.0,
+      "sign_test": {
+        "positive": 79,
+        "negative": 0,
+        "ties": 0,
+        "n": 79,
+        "p_two_sided": 3.308722450212111e-24,
+        "significant": true
+      },
+      "bootstrap_ci_median": {
+        "low": 368.0,
+        "high": 1301.0,
+        "iters": 5000,
+        "seed": 7
+      },
+      "verdicts": {
+        "省钱": 68,
+        "更贵": 11
+      }
+    },
+    "minify": {
+      "n_pairs": 73,
+      "mean_saved": 1082.9,
+      "median_saved": 364.0,
+      "min_saved": 302.0,
+      "max_saved": 2969.0,
+      "sign_test": {
+        "positive": 73,
+        "negative": 0,
+        "ties": 0,
+        "n": 73,
+        "p_two_sided": 2.117582368135751e-22,
+        "significant": true
+      },
+      "bootstrap_ci_median": {
+        "low": 360.0,
+        "high": 1248.0,
+        "iters": 5000,
+        "seed": 7
+      },
+      "verdicts": {
+        "省钱": 53,
+        "更贵": 20
+      }
+    }
+  },
+  "reasoning_counterexamples": [
+    {
+      "case": "code",
+      "model": "AMD/Qwen3.8-Flash-Next",
+      "arm": "minify",
+      "reasoning_delta": 113,
+      "prompt_tokens": 290,
+      "cost": 3.9890070000000004e-05
+    },
+    {
+      "case": "deploy",
+      "model": "AMD/Qwen3.8-Flash-Next",
+      "arm": "minify",
+      "reasoning_delta": 89,
+      "prompt_tokens": 288,
+      "cost": 3.4683650000000005e-05
+    },
+    {
+      "case": "r_aider",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1550,
+      "cost": 0.00043568
+    },
+    {
+      "case": "r_aider",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1552,
+      "cost": 0.00043624
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 806,
+      "cost": 0.00011424
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 852,
+      "cost": 0.00012068
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 806,
+      "cost": 0.00022848
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 852,
+      "cost": 0.00024136
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/Hy4-flash",
+      "arm": "fit",
+      "reasoning_delta": -13,
+      "prompt_tokens": 805,
+      "cost": 0.00014854
+    },
+    {
+      "case": "r_code",
+      "model": "AMD/Hy4-flash",
+      "arm": "minify",
+      "reasoning_delta": -43,
+      "prompt_tokens": 858,
+      "cost": 0.00014756
+    },
+    {
+      "case": "r_llmlingua",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1521,
+      "cost": 0.00042756
+    },
+    {
+      "case": "r_mcp",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 751,
+      "cost": 0.00010626
+    },
+    {
+      "case": "r_mcp",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 769,
+      "cost": 0.00010878
+    },
+    {
+      "case": "r_mcp",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 769,
+      "cost": 0.00021756
+    },
+    {
+      "case": "r_sqz",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1368,
+      "cost": 0.00038584
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1455,
+      "cost": 0.00020538
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1498,
+      "cost": 0.0002114
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1455,
+      "cost": 0.00041076
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1498,
+      "cost": 0.0004228
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/Hy4-flash",
+      "arm": "fit",
+      "reasoning_delta": -11,
+      "prompt_tokens": 1417,
+      "cost": 0.0002205
+    },
+    {
+      "case": "r_tokenfold",
+      "model": "AMD/Hy4-flash",
+      "arm": "minify",
+      "reasoning_delta": 47,
+      "prompt_tokens": 1477,
+      "cost": 0.00024514
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 816,
+      "cost": 0.00011508
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/DeepSeek-V4-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 872,
+      "cost": 0.00012292
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "fit",
+      "reasoning_delta": 0,
+      "prompt_tokens": 816,
+      "cost": 0.00023016
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 872,
+      "cost": 0.00024584
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/Hy4-flash",
+      "arm": "fit",
+      "reasoning_delta": -17,
+      "prompt_tokens": 818,
+      "cost": 0.00014224
+    },
+    {
+      "case": "r_vercel",
+      "model": "AMD/Hy4-flash",
+      "arm": "minify",
+      "reasoning_delta": -6,
+      "prompt_tokens": 873,
+      "cost": 0.00015302
+    },
+    {
+      "case": "r_whale",
+      "model": "AMD/DeepSeek-V4.1-Flash",
+      "arm": "minify",
+      "reasoning_delta": 0,
+      "prompt_tokens": 1620,
+      "cost": 0.00045584
+    },
+    {
+      "case": "r_whale",
+      "model": "AMD/Hy4-flash",
+      "arm": "minify",
+      "reasoning_delta": 26,
+      "prompt_tokens": 1596,
+      "cost": 0.00026852
+    },
+    {
+      "case": "refund",
+      "model": "AMD/Qwen3.8-Flash-Next",
+      "arm": "minify",
+      "reasoning_delta": 139,
+      "prompt_tokens": 313,
+      "cost": 3.8900000000000004e-05
+    },
+    {
+      "case": "tax",
+      "model": "AMD/Qwen3.8-Flash-Next",
+      "arm": "minify",
+      "reasoning_delta": 125,
+      "prompt_tokens": 313,
+      "cost": 3.9119990000000004e-05
+    }
+  ],
+  "interpretation": "sign test p<0.05 => saving is unlikely to be chance; CI is for median prompt-token saving, not for cost."
+}
