@@ -72,7 +72,7 @@ python ~/.workbuddy-ai/skills/token-saver-v2/scripts/install_hooks.py
 ```
 
 安装器会：
-- 在 `~/.workbuddy/settings.json` 里**追加**两个 hook，**保留你已有的其他 hook**（如 hindsight）；
+- 在 `~/.workbuddy-ai/settings.json` 里**追加**两个 hook，**保留你已有的其他 hook**（如 hindsight）；
 - 写入前自动备份 settings.json；
 - 幂等——重复安装不会产生重复条目。
 
@@ -94,7 +94,7 @@ python ~/.workbuddy-ai/skills/token-saver-v2/scripts/install_hooks.py
 python ~/.workbuddy-ai/skills/token-saver-v2/scripts/context_audit.py --budget 20000
 ```
 
-只读扫描真实的 `~/.workbuddy/`：MCP 工具定义、skill 描述、指令文件（MEMORY.md / SOUL.md 等）、hook 数量，
+只读扫描当前产品的配置目录（`~/.workbuddy-ai/`，旧产品回退 `~/.workbuddy/`）：MCP 工具定义、skill 描述、指令文件（MEMORY.md / SOUL.md 等）、hook 数量，
 按 token 降序给出"谁在吃上下文"的账单，并对比预算。
 
 **隐私**：只统计名字和描述文本，不输出 env 值、API key、工具 schema 内容（有专门测试守着）。
@@ -234,7 +234,7 @@ python tests/gate.py
 ```
 
 10 个门禁：单测 / SKILL 预算 / 脚本覆盖 / 事实保留 / 证据无 key / 统计显著 / 无 query 泄漏 / 散文召回 / 代码可解析 / 符号不裂词。  
-交付时状态：10/10 PASS（94 个单测）。
+交付时状态：10/10 PASS（103 个单测）。
 
 ## 7. 目录结构
 
