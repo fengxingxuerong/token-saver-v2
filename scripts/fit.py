@@ -16,7 +16,7 @@ import json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tokencore import (  # noqa: E402
     load_input, split_chunks, split_oversized, quality_score, count_tokens, receipt,
-    print_receipt, term_set, is_anchor_line, overlap_score, safe_stdout,
+    print_receipt, term_set, is_anchor_line, overlap_score, safe_stdout, log_receipt,
 )
 
 SYM = {
@@ -310,6 +310,7 @@ def main(argv=None):
     out, kept, dropped = build_output(text, budget, query, ratio, level, keep_re,
                                       min_overlap=min_overlap, line_ctx=line_ctx)
     rc = receipt(text, out, budget, kept=kept, dropped=dropped, query=query or None)
+    log_receipt(rc, "fit")
     if as_json:
         print(json.dumps(rc, ensure_ascii=False))
     else:

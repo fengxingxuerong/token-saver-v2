@@ -12,6 +12,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   user would see nothing — indistinguishable from not working.
 
 ### Added
+- `ledger.py`: cumulative savings report. Every fit / minify_docs / pack_repo
+  run appends one counts-only row to `~/.token-saver/ledger.jsonl`, so the
+  question "has it actually saved anything this month?" has an answer. No
+  compressed text is ever stored; `TOKEN_SAVER_NO_LOG=1` disables it and
+  `ledger.py --reset` clears it.
+- `install.py` now ends with a live demo: it compresses its own README and
+  prints the receipt, so a first-time installer sees "省 81.9%" instead of only
+  a green gate.
+- Skill description picks up natural triggers (压缩一下 / 太长了 / 去掉废话),
+  which is what a user actually types.
 - Independent re-measurement on a different gateway (AMD Token Factory,
   DeepSeek-V4-Flash + Qwen3.8-Flash-Next, 168 real calls) with the provider's
   own `cost` field. Shipped as `evidence/AB_2026-12-10.md` plus raw JSON.

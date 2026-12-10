@@ -17,7 +17,7 @@ import fnmatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tokencore import (  # noqa: E402
-    count_tokens, term_set, overlap_score, receipt, print_receipt,
+    count_tokens, term_set, overlap_score, receipt, print_receipt, log_receipt,
 )
 from repo_map import py_info, js_info  # noqa: E402
 
@@ -150,6 +150,7 @@ def main(argv=None):
     rc["final_tokens"] = count_tokens(out)[0]
     rc["saved_tokens"] = original - rc["final_tokens"]
     rc["saving_pct"] = round(rc["saved_tokens"] / original * 100, 1) if original else 0.0
+    log_receipt(rc, "pack_repo")
     if as_json:
         print(json.dumps(rc, ensure_ascii=False))
     else:

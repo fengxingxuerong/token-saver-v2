@@ -96,6 +96,18 @@ def main(argv=None):
     ok = proc.returncode == 0
     print("gate   :", "PASS" if ok else "FAIL")
 
+    # Show the effect, not just a green light. A stranger who sees only
+    # "GATE: PASS" has no idea whether the thing does anything.
+    print("\n试跑一次（把本说明压到 800 token）...")
+    demo = subprocess.run(
+        [sys.executable, os.path.join(dest, "scripts", "fit.py"),
+         os.path.join(dest, "README.md"), "--budget", "800", "--query", "安装"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env={**os.environ, "TOKEN_SAVER_NO_LOG": "1"},
+    )
+    receipt_line = [l for l in (demo.stdout or "").splitlines() if l.startswith("[receipt]")]
+    print(receipt_line[-1] if receipt_line else "(演示跳过)")
+
     if args.hooks:
         installer = os.path.join(dest, "scripts", "install_hooks.py")
         print("\n注册 hooks（备份后追加）...")

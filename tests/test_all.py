@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, ROOT)
+# Tests must never append to the user's real savings ledger.
+os.environ.setdefault("TOKEN_SAVER_NO_LOG", "1")
 
 import tokencore  # noqa: E402
 import fit  # noqa: E402
@@ -36,6 +38,7 @@ import hook_precompact  # noqa: E402
 import hook_prompt_guard  # noqa: E402
 import install_hooks  # noqa: E402
 import context_audit  # noqa: E402
+import ledger  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import llm_ab_regression  # noqa: E402
@@ -877,6 +880,68 @@ class TestInstallPaths(unittest.TestCase):
             os.makedirs(os.path.dirname(script))
             self.assertEqual(os.path.normcase(context_audit.default_home(script)),
                              os.path.normcase(d))
+
+
+class TestLedger(unittest.TestCase):
+    """A single receipt scrolls away; the ledger is the only proof of effect."""
+
+    def test_stores_counts_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "l.jsonl")
+            rc = tokencore.receipt("原文内容" * 100, "压缩" * 50)
+            tokencore.log_receipt(rc, "fit", path=p)
+            with open(p, encoding="utf-8") as fh:
+                body = fh.read()
+            row = json.loads(body.strip())
+            self.assertEqual(row["tool"], "fit")
+            self.assertEqual(row["saved"], row["orig"] - row["final"])
+            self.assertNotIn("原文内容", body)
+
+    def test_summarize_and_render(self):
+        rows = [
+            {"ts": "2026-12-10T10:00:00", "tool": "fit", "orig": 1000, "final": 400},
+            {"ts": "2026-12-10T11:00:00", "tool": "minify", "orig": 500, "final": 300},
+        ]
+        s = ledger.summarize(rows)
+        self.assertEqual(s["calls"], 2)
+        self.assertEqual(s["saved"], 800)
+        self.assertEqual(s["tools"]["fit"], 1)
+        out = ledger.render(s, price=1.0)
+        self.assertIn("800", out)
+        self.assertIn("¥", out)
+
+    def test_corrupt_lines_are_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "l.jsonl")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write('{"orig":100,"final":40}\nnot json\n\n')
+            self.assertEqual(len(ledger.load(p)), 1)
+
+    def test_empty_ledger_explains_itself(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = ledger.summarize(ledger.load(os.path.join(d, "none.jsonl")))
+            self.assertEqual(s["calls"], 0)
+            self.assertIn("还没有记录", ledger.render(s))
+
+    def test_fit_writes_a_row(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "l.jsonl")
+            env = {**os.environ, "TOKEN_SAVER_LEDGER": p}
+            env.pop("TOKEN_SAVER_NO_LOG", None)
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "fit.py"),
+                                "用户需在七日内提交申请，逾期不予受理。", "--budget", "100"],
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(ledger.load(p)), 1)
+
+    def test_no_log_env_disables_writing(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "l.jsonl")
+            env = {**os.environ, "TOKEN_SAVER_LEDGER": p, "TOKEN_SAVER_NO_LOG": "1"}
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "fit.py"), "短文本"],
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(os.path.exists(p))
 
 
 if __name__ == "__main__":

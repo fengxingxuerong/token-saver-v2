@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import json
+from datetime import datetime
 
 _ENC = None
 _ENC_TRIED = False
@@ -274,6 +275,46 @@ def receipt(original, final, budget=None, **extra):
         out["budget_met"] = t1 <= budget
     out.update(extra)
     return out
+
+
+def ledger_path():
+    """Where the savings ledger lives. Overridable for tests and for users who
+    keep config elsewhere."""
+    p = os.environ.get("TOKEN_SAVER_LEDGER")
+    if p:
+        return p
+    return os.path.join(os.path.expanduser("~"), ".token-saver", "ledger.jsonl")
+
+
+def log_receipt(rc, tool="fit", path=None):
+    """Append one ledger row — counts only, never the text that was compressed.
+
+    A single receipt scrolls away, so without a record the user cannot tell
+    whether the skill does anything over a week. This is the difference between
+    "it seems shorter" and "it saved 77k tokens this month".
+
+    Logging must never break a compression: every failure is swallowed.
+    """
+    if path is None and os.environ.get("TOKEN_SAVER_NO_LOG"):
+        return
+    try:
+        dest = path or ledger_path()
+        parent = os.path.dirname(dest)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        row = {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "tool": tool,
+            "orig": rc.get("original_tokens"),
+            "final": rc.get("final_tokens"),
+            "saved": rc.get("saved_tokens"),
+            "pct": rc.get("saving_pct"),
+            "mode": rc.get("mode"),
+        }
+        with open(dest, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except (OSError, TypeError, ValueError):
+        pass
 
 
 def print_receipt(rc, stream=None):

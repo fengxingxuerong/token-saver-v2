@@ -16,7 +16,7 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tokencore import (  # noqa: E402
-    load_input, count_tokens, receipt, print_receipt, ANCHOR_RE,
+    load_input, count_tokens, receipt, print_receipt, log_receipt, ANCHOR_RE,
     quality_score, term_set, is_anchor_line, overlap_score,
 )
 
@@ -148,6 +148,7 @@ def main(argv=None):
             else:
                 query = v
     out, rc = build(text, budget, query, glossary)
+    log_receipt(rc, "minify")
     if as_json:
         print(json.dumps(rc, ensure_ascii=False))
     else:

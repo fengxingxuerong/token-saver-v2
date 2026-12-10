@@ -31,7 +31,12 @@ python install.py
 ```
 
 它会自动选对技能目录（优先 `~/.workbuddy-ai/skills/`，没有则回退 `~/.workbuddy/skills/`），复制文件，
-并从**安装后的副本**跑一遍门禁——装坏了当场就知道，而不是等下次用时才发现。
+从**安装后的副本**跑一遍门禁——装坏了当场就知道；最后自动压一段示例并打印回执，你立刻能看到它省了多少：
+
+```
+试跑一次（把本说明压到 800 token）...
+[receipt] tokens 4352->788 (real) | 省 81.9% | 预算 800 OK | kept=26 | dropped=47
+```
 
 | 参数 | 作用 |
 |---|---|
@@ -121,9 +126,32 @@ python ~/.workbuddy-ai/skills/token-saver-v2/scripts/context_audit.py --budget 2
 | 可逆去重       | "把重复的**多行工具输出**压成引用"      | `ref_dedup.py pack <文件>`（仅多行重复有效；中文单段连成一行时会膨胀约 100%，勿用） |
 | 缓存规划       | "帮我规划缓存前缀"                  | `cache_plan.py <p1> <p2>`                  |
 | 查谁在吃启动 token | "审计一下启动上下文"                  | `context_audit.py --budget 20000`          |
+| 看累计省了多少    | "这个月省了多少 token"               | `ledger.py report --price 0.14`            |
 | 检查能否省成本    | "跑一下质量门禁"                   | `python tests/gate.py`                     |
 
 **压缩中文必须带 `--query`**。散文段落没有锚点，缺 query 时按分数丢块，实测召回 0/4；带 query 时 4/4。
+
+### 效果怎么看
+
+每次 `fit` / `minify_docs` / `pack_repo` 都会往 `~/.token-saver/ledger.jsonl` 追加一行**只含数字**的记录，
+命令结束时会打印一行回执：
+
+```
+[receipt] tokens 4352->788 (real) | 省 81.9% | 预算 800 OK | kept=26 | dropped=47
+```
+
+想看累计效果就 `python scripts/ledger.py report --price 0.14`（单价填你自己模型的元/百万 token）：
+
+```
+[ledger] 累计 3 次压缩
+  原始       12,709 tokens
+  压缩后      3,150 tokens
+  省下        9,559 tokens (75.2%)
+  按 ¥0.14/M 估算 ≈ ¥0.0013
+  按工具：fit 2 / minify 1
+```
+
+账本不记录被压缩的文本，只记次数与 token 数；`TOKEN_SAVER_NO_LOG=1` 可关闭记账，`ledger.py --reset` 清空。
 
 ## 4. 端点配置（仅 A/B 回归用，日常不需要）
 
@@ -212,7 +240,7 @@ token-saver-v2/
 ├── README.md             本文件
 ├── LICENSE.txt           MIT 开源许可（默认）
 ├── LICENSE-commercial.txt 可选商业授权协议（双轨，不影响 MIT）
-├── scripts/               21 个可执行脚本（17 核心 + 3 hook + 1 审计）
+├── scripts/               22 个可执行脚本（18 核心 + 3 hook + 1 账本）
 ├── tests/                单测 + 门禁 + A/B 回归
 ├── evidence/             真实 API 证据包与统计报告
 └── references/           技术来源与技巧库（按需加载）
