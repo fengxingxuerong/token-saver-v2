@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Independent re-measurement on a different gateway (AMD Token Factory,
+  DeepSeek-V4-Flash + Qwen3.8-Flash-Next, 168 real calls) with the provider's
+  own `cost` field. Shipped as `evidence/AB_2026-12-10.md` plus raw JSON.
+  It reproduces the headline finding on fresh models — prompt −64.8% vs cost
+  −28.7% on real documents — with zero accuracy loss (47/47).
+- New finding: prompt caching reverses the verdict. A 3902-token document hit
+  3584 cached tokens (91%) at ~1/10 unit price; the compressed version is new
+  text, so its first send pays full price. That is why 5/15 real-document pairs
+  got more expensive. Compress one-shot documents; do not compress a context
+  that is reused across turns.
 - `install.py`: one-command install. It picks the skills directory of the app
   that owns the checkout (`~/.workbuddy-ai/skills`, falling back to
   `~/.workbuddy/skills`), copies the tree, and runs the gate **from the

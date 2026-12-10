@@ -82,6 +82,7 @@ def gate_fact_preservation():
 
 def gate_evidence_sanity():
     import stats_gate  # noqa: F401  (ensures module imports cleanly)
+    import glob
     path = os.path.join(ROOT, "evidence", "ab_results.json")
     if not os.path.exists(path):
         return False, "missing ab_results.json", ""
@@ -93,8 +94,21 @@ def gate_evidence_sanity():
     summary = data.get("summary", {})
     expected_correct = sum(1 for r in results if r.get("correct") is True)
     consistent = summary.get("correct") == expected_correct and summary.get("total") == len(results)
-    ok = not keys_leaked and consistent and len(results) > 0
-    return ok, f"{len(results)} rows, keys_leaked={keys_leaked}", ""
+    # Every shipped evidence file must be credential-free, not just the primary one.
+    leaked_files = []
+    scanned = 1
+    for p in sorted(glob.glob(os.path.join(ROOT, "evidence", "*.json"))):
+        if os.path.abspath(p) == os.path.abspath(path):
+            continue
+        scanned += 1
+        try:
+            body = open(p, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if re.search(r"sk-[0-9a-f]{32,}|rc-[0-9a-f]{20,}", body):
+            leaked_files.append(os.path.basename(p))
+    ok = (not keys_leaked and not leaked_files and consistent and len(results) > 0)
+    return ok, f"{len(results)} rows, {scanned} files, keys_leaked={keys_leaked}", ",".join(leaked_files)
 
 
 def gate_statistics():
