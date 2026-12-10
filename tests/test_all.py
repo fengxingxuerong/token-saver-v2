@@ -39,6 +39,7 @@ import hook_prompt_guard  # noqa: E402
 import install_hooks  # noqa: E402
 import context_audit  # noqa: E402
 import ledger  # noqa: E402
+import install as installer  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import llm_ab_regression  # noqa: E402
@@ -866,12 +867,43 @@ class TestInstallPaths(unittest.TestCase):
             install_hooks.HOOKS_DIR = old
 
     def test_installer_targets_existing_skills_dir(self):
-        import install as installer
         with tempfile.TemporaryDirectory() as d:
             skills = os.path.join(d, "skills")
             os.makedirs(skills)
             dest = installer.pick_target(skills)
             self.assertEqual(dest, os.path.join(skills, "token-saver-v2"))
+
+    def test_version_note_reads_upgrade_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(installer.read_version(d))
+            with open(os.path.join(d, "VERSION"), "w", encoding="utf-8") as fh:
+                fh.write("2.1.0\n")
+            self.assertEqual(installer.read_version(d), "2.1.0")
+        self.assertEqual(installer.version_note(None, "2.1.0", False), "new install 2.1.0")
+        self.assertEqual(installer.version_note(None, "2.1.0", True),
+                         "upgrade (pre-2.1) -> 2.1.0")
+        self.assertEqual(installer.version_note("2.0.0", "2.1.0", True),
+                         "upgrade 2.0.0 -> 2.1.0")
+        self.assertIn("reinstall", installer.version_note("2.1.0", "2.1.0", True))
+
+    def test_uninstall_refuses_foreign_directory(self):
+        """A mistyped --target must not rmtree something that was never ours."""
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "not-ours")
+            os.makedirs(target)
+            with open(os.path.join(target, "keep.txt"), "w", encoding="utf-8") as fh:
+                fh.write("x")
+            self.assertEqual(installer.uninstall(target, keep_hooks=True), 2)
+            self.assertTrue(os.path.isdir(target))
+
+    def test_uninstall_removes_installed_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "token-saver-v2")
+            os.makedirs(target)
+            with open(os.path.join(target, "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: x\n---\n")
+            self.assertEqual(installer.uninstall(target, keep_hooks=True), 0)
+            self.assertFalse(os.path.isdir(target))
 
     def test_audit_home_follows_install_location(self):
         """Auditing ~/.workbuddy reported the other product's bill."""

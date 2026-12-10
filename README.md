@@ -43,6 +43,10 @@ python install.py
 | `--dry-run` | 只打印目标路径，不写任何文件 |
 | `--target DIR` | 指定技能根目录 |
 | `--hooks` | 同时注册自动 hooks（会改 `settings.json`，写前备份） |
+| `--version` | 打印当前版本（读 `VERSION`） |
+| `--uninstall` | 卸载：先摘 hooks，再删目录；目录里没有 `SKILL.md` 会拒绝执行 |
+
+升级就是重跑 `python install.py`，它会打印 `upgrade 2.0.x -> 2.1.0` 再覆盖。
 
 装好后**重开会话**即可用。下文用 `~/.workbuddy-ai/skills/token-saver-v2` 表示技能目录；
 若你的技能装在 `~/.workbuddy/skills/`，把路径里的 `.workbuddy-ai` 换成 `.workbuddy` 即可。

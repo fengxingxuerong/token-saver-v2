@@ -10,7 +10,7 @@
 | 层 | 命令 | 结果 |
 |---|---|---|
 | 单元/边界 | `python tests/test_all.py` | 57 tests OK |
-| 一键门禁 | `python tests/gate.py` | 8/8 PASS（单测/SKILL预算/脚本覆盖/事实保留/证据无key/统计显著/query无泄漏/散文召回） |
+| 一键门禁 | `python tests/gate.py` | 10/10 PASS（单测/SKILL预算/脚本覆盖/事实保留/证据无key/统计显著/query无泄漏/散文召回/代码可解析/符号不裂词） |
 | 真实 API A/B | `python tests/llm_ab_regression.py --api-file <清单> --out evidence --output-arm` | 400 行，392 成功、387 答对（98.7%） |
 | 统计显著性 | `python scripts/stats_gate.py evidence/ab_results.json` | fit 79 对、minify 73 对，p≈1e-22 |
 
@@ -108,7 +108,7 @@ star 为 2026-12-08 经 shields.io 重新拉取的快照。
 1. **`minify_docs` 在真实文档上成本效益最差**：成本仅 −7.2%，53% 的配对反而更贵（准确率已修到 100%）。建议默认不推荐，或在 SKILL.md 标注「仅适用高度结构化文档」。
 2. **pack_repo 在全内容打包上落后 repomix 29 个百分点**（−16.2% vs −45.3%，真实语料实测）：需 tree-sitter 或能丢函数体的签名抽取，与「零重依赖」冲突。
 3. **sqz 的 verifier confidence 机制**：ref_dedup 只保证往返一致，无内容保真打分。
-4. **本技能独有、同类大多没有**：真实 API usage 成本账本、跨模型 A/B + 符号检验、一键 8 门质检、外部来源 provenance。
+4. **本技能独有、同类大多没有**：真实 API usage 成本账本、跨模型 A/B + 符号检验、一键 10 门质检、外部来源 provenance。
 
 ## 七、旧数字为何作废
 

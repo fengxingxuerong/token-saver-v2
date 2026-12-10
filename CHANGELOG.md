@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-11
+
 ### Changed
 - SKILL.md now requires the receipt line to be surfaced to the user
   ("压缩后回 receipt"). The scripts always printed it, but nothing told the
@@ -12,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   user would see nothing — indistinguishable from not working.
 
 ### Added
+- `VERSION` + `install.py --version`. An install now reports
+  `upgrade 2.0.x -> 2.1.0` instead of silently overwriting, so users can tell
+  which build they are running and what changed.
+- `install.py --uninstall [--keep-hooks]`: unhooks the skill, then removes the
+  directory. It refuses any directory without a `SKILL.md`, so a mistyped
+  `--target` cannot delete something that was never ours.
 - `ledger.py`: cumulative savings report. Every fit / minify_docs / pack_repo
   run appends one counts-only row to `~/.token-saver/ledger.jsonl`, so the
   question "has it actually saved anything this month?" has an answer. No
