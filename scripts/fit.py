@@ -16,7 +16,7 @@ import json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tokencore import (  # noqa: E402
     load_input, split_chunks, quality_score, count_tokens, receipt,
-    print_receipt, term_set, is_anchor_line, overlap_score,
+    print_receipt, term_set, is_anchor_line, overlap_score, safe_stdout,
 )
 
 SYM = {
@@ -64,21 +64,47 @@ def parse_budget(expr, text):
 
 
 def clean_lines(text, level):
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if level in ("strong", "extreme"):
-        seen, dedup = set(), []
-        for ln in lines:
-            if ln not in seen:
-                seen.add(ln)
-                dedup.append(ln)
-        lines = dedup
-        for f in FILLERS:
-            lines = [ln.replace(f, "") for ln in lines]
-        lines = [ln.strip().lstrip("，,、") for ln in lines if ln.strip()]
-    if level == "extreme":
-        lines = sym_lines(lines)
-        lines = [ln[:140] + ("…" if len(ln) > 140 else "") for ln in lines]
-    return "\n".join(lines)
+    """Compress prose without rewriting code.
+
+    Blind test found: stripping every line's leading whitespace turned
+    `def f():` plus its indented body into flat lines, so the compressed Python
+    no longer parsed — while the receipt still reported a saving. Indentation is
+    semantics in Python/YAML and structure in Markdown lists, so it survives:
+    fenced blocks and indented lines are passed through verbatim, only
+    unindented prose is deduped, trimmed of fillers and symbolized.
+    """
+    out, fence, seen = [], False, set()
+    for raw in text.splitlines():
+        ln = raw.rstrip()
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+            out.append(ln)
+            continue
+        if fence:
+            out.append(ln)
+            continue
+        if not ln.strip():
+            continue
+        indent = ln[:len(ln) - len(ln.lstrip())]
+        if indent:
+            out.append(ln)
+            continue
+        body = ln.strip()
+        if level in ("strong", "extreme"):
+            if body in seen:
+                continue
+            seen.add(body)
+            for f in FILLERS:
+                body = body.replace(f, "")
+            body = body.lstrip("，,、").strip()
+            if not body:
+                continue
+        if level == "extreme":
+            body = sym_lines([body])[0]
+            if len(body) > 140:
+                body = body[:140] + "…"
+        out.append(body)
+    return "\n".join(out)
 
 
 def extract_lines(chunk, terms, ctx=1):
@@ -145,7 +171,10 @@ def build_output(text, budget=None, query="", ratio=1.0, level="strong",
         def assemble(idx, stub_list):
             body = "\n\n".join(prep(i) for i in sorted(idx))
             tail = ("\n[anchors]\n" + "\n".join(stub_list)) if stub_list else ""
-            return header + body + tail
+            # The marker tells a reader that context was elided. When nothing was
+            # elided it is pure overhead, so do not charge the user for it.
+            head = header if len(idx) < len(chunks) else ""
+            return head + body + tail
 
         # Anchor stubs preserve anchor lines from dropped chunks. Measured cost:
         # 46% of the output by default and 71% with min_overlap, while changing no
@@ -186,12 +215,19 @@ def build_output(text, budget=None, query="", ratio=1.0, level="strong",
 
     keep_idx.sort()
     body = "\n\n".join(prep(i) for i in keep_idx)
-    out = f"[fit] kept {len(keep_idx)}/{len(chunks)} | ratio={ratio} | q={query or '-'}\n\n" + body
+    # A tool that saves tokens must not add them: on a small input the status
+    # header cost more than the body saved. Emit it only when it carries news
+    # (something was dropped, or a ratio/budget was applied).
+    header = ""
+    if keep_idx and len(keep_idx) != len(chunks):
+        header = f"[fit] kept {len(keep_idx)}/{len(chunks)} | ratio={ratio} | q={query or '-'}\n\n"
+    out = header + body
     return out, len(keep_idx), len(chunks) - len(keep_idx)
 
 
 def main(argv=None):
     argv = argv or sys.argv[1:]
+    safe_stdout()
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
@@ -211,14 +247,25 @@ def main(argv=None):
                  "--min-overlap", "--line-ctx"):
         if flag in args:
             i = args.index(flag)
+            if i + 1 >= len(args):
+                print(f"{flag} 缺少参数值\n\n{__doc__.strip()}")
+                return 2
             val = args[i + 1]
             args = [a for j, a in enumerate(args) if j not in (i, i + 1)]
             if flag == "--budget":
-                budget = parse_budget(val, text)
+                try:
+                    budget = parse_budget(val, text)
+                except (TypeError, ValueError):
+                    print(f"--budget 需要整数或 +N/-N/*F，收到: {val!r}")
+                    return 2
             elif flag == "--query":
                 query = val
             elif flag == "--ratio":
-                ratio = float(val)
+                try:
+                    ratio = float(val)
+                except ValueError:
+                    print(f"--ratio 需要小数，收到: {val!r}")
+                    return 2
             elif flag == "--level":
                 level = val
             elif flag == "--keep-regex":

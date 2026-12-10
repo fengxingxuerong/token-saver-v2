@@ -154,6 +154,7 @@ python tests/llm_ab_regression.py --out evidence --output-arm
 1. **prompt 省 ≠ 成本省**。真实文档上 prompt 省 66%，成本只省 34.6%，因为 completion/reasoning 不随输入变短。
 2. **`minify_docs` 在真实文档上省成本仅 7.2%，过半配对更贵**，只在高度结构化文档上用。
 3. **换语料/模型/网关要重跑**，数字不可外推。报"省钱"必须用 `cost_report.py` 吃真实 usage（含 reasoning 与 cost 字段）。
+4. **上面这组数字产出于「保留代码缩进」修复之前**。当时的实测语料以散文与锚点文档为主，代码块占比很低；但对**代码密集**的语料，旧版有一小部分节省来自删掉缩进（实测全保留时报告 4.3% 节省，实际只是把代码压平），新版不再如此。代码类输入请用 `compress_code.py`，并自己重跑一次基线。
 
 完整证据与失败案例见 `evidence/COMPARISON.md`。
 
@@ -163,8 +164,8 @@ python tests/llm_ab_regression.py --out evidence --output-arm
 python tests/gate.py
 ```
 
-8 个门禁：单测 / SKILL 预算 / 脚本覆盖 / 事实保留 / 证据无 key / 统计显著 / 无 query 泄漏 / 散文召回。  
-交付时状态：8/8 PASS（57 个单测）。
+10 个门禁：单测 / SKILL 预算 / 脚本覆盖 / 事实保留 / 证据无 key / 统计显著 / 无 query 泄漏 / 散文召回 / 代码可解析 / 符号不裂词。  
+交付时状态：10/10 PASS（85 个单测）。
 
 ## 7. 目录结构
 

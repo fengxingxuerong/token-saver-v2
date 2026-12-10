@@ -25,7 +25,7 @@ agent_created: true
 | 真实成本核算 | `python scripts/cost_report.py <before.json> <after.json> [--json-report]` |
 | 启动瘦身 | `python scripts/session_trim.py <目录> --budget 1200`（只读） |
 | 自动回归 | `python tests/llm_ab_regression.py --api-file <端点JSON> --out evidence`（格式见 README；`--output-arm` 测输出） |
-| 统计/质检 | `python scripts/stats_gate.py evidence/ab_results.json`；`python tests/gate.py`（8 门） |
+| 统计/质检 | `python scripts/stats_gate.py evidence/ab_results.json`；`python tests/gate.py`（10 门） |
 | 计数/文本/代码 | `estimate_tokens.py` `compress_text.py` `compress_code.py` |
 | 索引/剪枝/体积 | `index_docs.py` `prune_check.py --keep a,b` `selfcheck.py` |
 | 启动审计 | `context_audit.py --budget N`（只读，查谁在吃 token） |

@@ -36,6 +36,12 @@ SYM = {'支持': '✓', '不支持': '✗', '不建议': '✗', '推荐': '✓',
        '上升': '↑', '增加': '↑', '下降': '↓', '减少': '↓', '降低': '↓', '错误': '✗',
        '失败': '✗', '成功': '✓', '警告': '⚠', '返回': '→', '调用': '→', '并且': '&',
        '或者': '|', '例如': 'e.g.', '等等': '等', '此外': '+', '然而': '但', '因此': '∴'}
+# Longest key first so 不支持 is considered before 支持.
+SYM_ORDER = sorted(SYM.items(), key=lambda kv: -len(kv[0]))
+# cp936 consoles cannot encode ✓✗→↑↓⚠; printing them raised UnicodeEncodeError.
+ASCII_FALLBACK = {'✓': 'OK', '✗': 'NG', '→': '->', '↑': 'up', '↓': 'down', '⚠': '!'}
+SYM_ASCII = {k: ASCII_FALLBACK.get(v, v) for k, v in SYM.items()}
+_CJK_EDGE = r'[\u4e00-\u9fff]'
 
 
 def load(arg):
@@ -55,9 +61,27 @@ def strip_fillers(ln):
     return ln.strip().lstrip('，,、').strip()
 
 
+def _console_unicode():
+    enc = getattr(sys.stdout, 'encoding', None) or 'utf-8'
+    try:
+        '✓'.encode(enc)
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
+
 def symbolize(ln):
-    for k, v in SYM.items():
-        ln = ln.replace(k, v)
+    """Never split a compound word.
+
+    Blind test found plain str.replace turned 不支持 into 不✓ and 错误码 into ✗码 —
+    both change meaning, and the receipt cannot show it. Only substitute at a
+    CJK word boundary, and fall back to ASCII when the console cannot print the
+    symbol at all.
+    """
+    table = SYM if _console_unicode() else SYM_ASCII
+    order = sorted(table.items(), key=lambda kv: -len(kv[0]))
+    for k, v in order:
+        ln = re.sub(r'(?<!' + _CJK_EDGE + r')' + re.escape(k) + r'(?!' + _CJK_EDGE + r')', v, ln)
     return ln
 
 
@@ -82,22 +106,66 @@ def merge_list_to_pipe(lines):
 
 
 def compress_text(text, level):
-    lines = [ln.strip() for ln in text.splitlines()]
-    lines = [ln for ln in lines if ln]
+    """Compress prose; never rewrite code.
+
+    Blind test found the old version stripped every line's leading whitespace,
+    so compressed Python/YAML lost its structure while still reporting a saving.
+    Fenced blocks and indented lines now pass through verbatim; only unindented
+    prose is deduped, stripped of fillers, symbolized and truncated.
+    """
+    out, is_code, fence, seen = [], [], False, set()
+    for raw in text.splitlines():
+        ln = raw.rstrip()
+        if ln.lstrip().startswith('```'):
+            fence = not fence
+            out.append(ln)
+            is_code.append(True)
+            continue
+        if fence:
+            out.append(ln)
+            is_code.append(True)
+            continue
+        if not ln.strip():
+            continue
+        if ln[:len(ln) - len(ln.lstrip())]:
+            out.append(ln)
+            is_code.append(True)
+            continue
+        body = ln.strip()
+        if level in ('strong', 'extreme'):
+            if body in seen:
+                continue
+            seen.add(body)
+            body = strip_fillers(body)
+            if not body:
+                continue
+        if level == 'extreme':
+            body = symbolize(body)
+            body = truncate(body, 140)
+        out.append(body)
+        is_code.append(False)
     if level in ('strong', 'extreme'):
-        seen, dedup = set(), []
-        for ln in lines:
-            if ln not in seen:
-                seen.add(ln)
-                dedup.append(ln)
-        lines = dedup
-        lines = merge_list_to_pipe(lines)
-        lines = [strip_fillers(ln) for ln in lines]
-        lines = [ln for ln in lines if ln]
-    if level == 'extreme':
-        lines = [symbolize(ln) for ln in lines]
-        lines = [truncate(ln, 140) for ln in lines]
-    return '\n'.join(lines)
+        out = merge_runs(out, is_code)
+    return '\n'.join(out)
+
+
+def merge_runs(lines, is_code):
+    """Apply list merging only to prose runs, so code is never joined."""
+    out, buf = [], []
+
+    def flush():
+        if buf:
+            out.extend(merge_list_to_pipe(buf))
+            buf.clear()
+
+    for ln, code in zip(lines, is_code):
+        if code:
+            flush()
+            out.append(ln)
+        else:
+            buf.append(ln)
+    flush()
+    return out
 
 
 def compress_json(text):
@@ -105,7 +173,16 @@ def compress_json(text):
     return json.dumps(obj, ensure_ascii=False, separators=(',', ':'), indent=0)
 
 
+def safe_stdout():
+    """Degrade unencodable characters instead of raising on print()."""
+    try:
+        sys.stdout.reconfigure(errors='replace')
+    except Exception:
+        pass
+
+
 def main():
+    safe_stdout()
     if len(sys.argv) < 2:
         print("用法: compress_text.py <文本|文件> [--level strong|extreme] [--json] [--dir <目录>]")
         return

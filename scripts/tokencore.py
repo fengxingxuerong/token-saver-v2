@@ -9,6 +9,7 @@ Never import third-party code at module import time.
 """
 import os
 import re
+import sys
 import json
 
 _ENC = None
@@ -56,6 +57,29 @@ def count_tokens(text):
     cjk = len(CJK.findall(text))
     non = len(text) - cjk
     return int(cjk * 1.6 + non / 4.0 + 0.5), "approx"
+
+
+def can_encode(text, stream=None):
+    """True if the target console can render text.
+
+    Windows cmd.exe defaults to cp936, which has no ✓✗→↑↓⚠. Printing a receipt
+    with those characters raised UnicodeEncodeError and killed the run after all
+    the work was already done.
+    """
+    enc = getattr(stream or sys.stdout, "encoding", None) or "utf-8"
+    try:
+        text.encode(enc)
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
+
+def safe_stdout():
+    """Degrade unencodable characters instead of raising on print()."""
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 
 def read_text_file(path):
@@ -186,8 +210,12 @@ def print_receipt(rc, stream=None):
     stream = stream or __import__("sys").stdout
     bits = [
         f"tokens {rc['original_tokens']}->{rc['final_tokens']} ({rc['mode']})",
-        f"省 {rc['saving_pct']}%",
     ]
+    # Reporting a negative saving as "省 -76%" reads as a saving. Say growth.
+    if rc["saving_pct"] < 0:
+        bits.append(f"增 {abs(rc['saving_pct'])}%")
+    else:
+        bits.append(f"省 {rc['saving_pct']}%")
     if "budget" in rc:
         bits.append(f"预算 {rc['budget']} {'OK' if rc['budget_met'] else '未达标'}")
     for k in ("kept", "dropped", "reused", "ref_token_cost", "prefix_tokens", "dynamic_tokens"):

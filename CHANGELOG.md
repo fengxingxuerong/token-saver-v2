@@ -6,6 +6,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- `fit.py` and `compress_text.py` stripped every line's leading whitespace, so
+  compressed Python/YAML lost its structure: `def f():` plus its body became
+  flat lines that no longer parse, while the receipt still reported a saving.
+  Fenced blocks and indented lines now pass through verbatim; only unindented
+  prose is deduped, stripped of fillers, symbolized and truncated.
+  New gate G9 parses compressed code with `ast`; 3 new tests.
+- `compress_text.py --level extreme` rewrote words it was embedded in:
+  不支持 → 不✓ and 错误码 → ✗码, inverting or garbling the meaning. It now uses
+  the CJK word-boundary guard that `fit.py` already had (the two scripts had
+  drifted because each kept its own copy of the symbol table). New gate G10.
+- Printing symbols crashed on Windows cp936 consoles: `✓` raised
+  `UnicodeEncodeError` after all the work was done. Added `safe_stdout()`
+  (errors=replace) and an ASCII fallback table (OK/NG/->/up/down/!) for
+  consoles that cannot encode the symbols.
+- `--budget` with no value raised `IndexError`; `--budget abc` raised
+  `ValueError`. Both now print a usage message and exit 2. Same guard added to
+  `compress_code.py --lang`.
+- A negative saving was printed as `省 -300%`, which reads as a saving. Growth
+  is now reported as `增 300%`.
+- The `[fit]` status header was charged to the user even when nothing was
+  dropped, so compressing a 6-token input produced 24 tokens. The header is now
+  emitted only when chunks were actually elided.
 - File loading silently misread GBK-encoded Chinese files: `load_input`
   caught UnicodeDecodeError and returned the PATH STRING as if it were the
   document, so fit compressed a filename while reporting success. Added

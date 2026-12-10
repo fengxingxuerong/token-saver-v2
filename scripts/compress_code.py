@@ -95,7 +95,16 @@ def compress_code(text, lang):
     return '\n'.join(out).strip()
 
 
+def safe_stdout():
+    """Degrade unencodable characters instead of raising on print()."""
+    try:
+        sys.stdout.reconfigure(errors='replace')
+    except Exception:
+        pass
+
+
 def main():
+    safe_stdout()
     if len(sys.argv) < 2:
         print("用法: compress_code.py <文件> [--lang py|js|ts|java|go|c]")
         return
@@ -103,6 +112,9 @@ def main():
     lang = 'auto'
     if '--lang' in args:
         i = args.index('--lang')
+        if i + 1 >= len(args):
+            print("--lang 缺少参数值")
+            return 2
         lang = args[i + 1]
         args = [a for j, a in enumerate(args) if j not in (i, i + 1)]
     path = args[0]

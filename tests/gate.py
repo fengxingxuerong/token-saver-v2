@@ -13,6 +13,8 @@ Checks (each is a separate, named gate):
   G6 statistical gate  — sign test significant for both arms on real evidence
   G7 no query leak     — no CASES query contains an expected answer
   G8 prose recall      — plain-prose facts survive query-guided compression
+  G9 code integrity    — compressed code still parses (indentation preserved)
+  G10 symbol safety    — 不支持 is never rewritten to 不✓
 
 Exit 0 only if all gates pass. No external services contacted.
 """
@@ -145,6 +147,66 @@ def gate_prose_recall():
     return with_q == len(facts), detail, ""
 
 
+CODE_SAMPLE = (
+    "def classify(n):\n"
+    "    if n > 0:\n"
+    "        return \"positive\"\n"
+    "    elif n < 0:\n"
+    "        return \"negative\"\n"
+    "    return \"zero\"\n"
+)
+
+
+def gate_code_integrity():
+    """Indentation is semantics.
+
+    Found by blind test: fit.py stripped every line's leading whitespace, so a
+    compressed Python body no longer parsed while the receipt still claimed a
+    saving. Nothing in G1-G8 covered this, so it survived four review rounds.
+    """
+    import ast
+    import fit
+    import compress_text
+    variants = {}
+    for level in ("strong", "extreme"):
+        variants[f"fit-{level}"] = fit.build_output(
+            CODE_SAMPLE, budget=None, query="", level=level)[0]
+        variants[f"text-{level}"] = compress_text.compress_text(CODE_SAMPLE, level)
+    bad = []
+    for name, out in variants.items():
+        body = out.split("\n", 1)[1] if out.startswith("[fit]") else out
+        try:
+            ast.parse(body)
+        except SyntaxError as exc:
+            bad.append(f"{name}@L{exc.lineno}")
+    fenced = fit.build_output("```python\n" + CODE_SAMPLE + "```\n",
+                              budget=None, query="", level="extreme")[0]
+    if "        return \"positive\"" not in fenced:
+        bad.append("fit-fenced:indent-lost")
+    return not bad, f"{len(variants) + 1} variants", ",".join(bad)
+
+
+def gate_symbol_safety():
+    """A symbol table must not rewrite a word it is embedded in.
+
+    Found by blind test: 不支持 -> 不✓ and 错误码 -> ✗码. Both invert or garble the
+    meaning, and no receipt field can reveal it.
+    """
+    import fit
+    import compress_text
+    probe = "不支持这个方案，错误码是500。"
+    bad = []
+    for name, out in (
+        ("compress_text", compress_text.compress_text(probe, "extreme")),
+        ("fit", fit.build_output(probe, budget=None, query="", level="extreme")[0]),
+    ):
+        if "不支持" not in out:
+            bad.append(f"{name}:lost")
+        if "不✓" in out or "✗码" in out:
+            bad.append(f"{name}:split")
+    return not bad, "2 scripts", ",".join(bad)
+
+
 GATES = [
     ("G1", "unittest", gate_unittest),
     ("G2", "skill budget", gate_skill_budget),
@@ -154,6 +216,8 @@ GATES = [
     ("G6", "statistical gate", gate_statistics),
     ("G7", "no query leak", gate_no_query_leak),
     ("G8", "prose recall", gate_prose_recall),
+    ("G9", "code integrity", gate_code_integrity),
+    ("G10", "symbol safety", gate_symbol_safety),
 ]
 
 

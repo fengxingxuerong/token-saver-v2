@@ -3,6 +3,7 @@
 import os
 import sys
 import io
+import ast
 import json
 import tempfile
 import subprocess
@@ -709,6 +710,87 @@ class TestContextAudit(unittest.TestCase):
             self.assertIn("total", payload)
             self.assertIn("rows", payload)
             self.assertIn("no secrets emitted", payload["note"])
+
+
+class TestCodeIntegrity(unittest.TestCase):
+    """Blind test found: compression flattened code and broke compound words.
+
+    Both were invisible to the receipt and to every gate, because a token
+    counter cannot tell that `def f():` + flat body is no longer Python.
+    """
+
+    SAMPLE = (
+        "def classify(n):\n"
+        "    if n > 0:\n"
+        "        return 'positive'\n"
+        "    return 'zero'\n"
+    )
+
+    def _body(self, out):
+        return out.split("\n", 1)[1] if out.startswith("[fit]") else out
+
+    def test_fit_keeps_indentation(self):
+        for level in ("light", "strong", "extreme"):
+            out = fit.build_output(self.SAMPLE, budget=None, query="", level=level)[0]
+            ast.parse(self._body(out))  # SyntaxError if indentation was flattened
+
+    def test_fit_keeps_fenced_block_verbatim(self):
+        src = "```python\n" + self.SAMPLE + "```\n"
+        out = fit.build_output(src, budget=None, query="", level="extreme")[0]
+        self.assertIn("        return 'positive'", out)
+        self.assertIn("    return 'zero'", out)
+
+    def test_compress_text_keeps_indentation(self):
+        for level in ("light", "strong", "extreme"):
+            ast.parse(compress_text.compress_text(self.SAMPLE, level))
+
+    def test_symbol_substitution_never_splits_compounds(self):
+        out = compress_text.compress_text("不支持这个方案，错误码是500。", "extreme")
+        self.assertIn("不支持", out)
+        self.assertNotIn("不✓", out)
+        self.assertNotIn("✗码", out)
+
+    def test_fit_symbol_substitution_never_splits_compounds(self):
+        out = fit.build_output("不支持这个方案，错误码是500。",
+                               budget=None, query="", level="extreme")[0]
+        self.assertIn("不支持", out)
+        self.assertNotIn("不✓", out)
+
+    def test_symbol_falls_back_to_ascii_on_gbk_console(self):
+        self.assertIn("NG", compress_text.SYM_ASCII["不支持"])
+        self.assertNotIn("✓", compress_text.SYM_ASCII["支持"])
+
+    def test_receipt_reports_growth_as_growth(self):
+        rc = tokencore.receipt("短", "长" * 200)
+        self.assertLess(rc["saving_pct"], 0)
+        buf = io.StringIO()
+        tokencore.print_receipt(rc, buf)
+        self.assertIn("增", buf.getvalue())
+        self.assertNotIn("省 -", buf.getvalue())
+
+    def test_fit_missing_flag_value_exits_cleanly(self):
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "fit.py"),
+                            "hello", "--budget"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_fit_bad_budget_exits_cleanly(self):
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "fit.py"),
+                            "hello", "--budget", "abc"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_stdout_never_raises_on_unencodable(self):
+        # cp936 cannot encode ✓; safe_stdout must degrade instead of crashing.
+        r = subprocess.run(
+            [sys.executable, os.path.join(SCRIPTS, "compress_text.py"),
+             "支持，错误，成功", "--level", "extreme"],
+            capture_output=True, text=True, env={**os.environ, "PYTHONIOENCODING": "gbk"},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("UnicodeEncodeError", r.stderr)
 
 
 if __name__ == "__main__":
