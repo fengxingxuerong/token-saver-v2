@@ -131,6 +131,18 @@ def extract_lines(chunk, terms, ctx=1):
     return "\n".join(out)
 
 
+def _hard_truncate(text, budget):
+    """Longest character prefix that fits the budget (binary search)."""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if count_tokens(text[:mid])[0] <= budget:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo]
+
+
 def build_output(text, budget=None, query="", ratio=1.0, level="strong",
                  keep_re=None, max_anchor_stubs=4, min_overlap=0.0, line_ctx=None,
                  stub_ratio=0.0):
@@ -175,6 +187,15 @@ def build_output(text, budget=None, query="", ratio=1.0, level="strong",
             # elided it is pure overhead, so do not charge the user for it.
             head = header if len(idx) < len(chunks) else ""
             return head + body + tail
+
+        # No chunk fits whole (one huge unbreakable line, or a budget below every
+        # chunk). Returning an empty body is useless, so truncate the best chunk.
+        if not keep_idx:
+            tail = "\n…[truncated]"
+            avail = budget - count_tokens(header)[0] - count_tokens(tail)[0]
+            if avail > 20:
+                body = _hard_truncate(prep(ranked[0]), avail) + tail
+                return header + body, 1, len(chunks) - 1
 
         # Anchor stubs preserve anchor lines from dropped chunks. Measured cost:
         # 46% of the output by default and 71% with min_overlap, while changing no

@@ -13,6 +13,7 @@
 它不是一个"万能省 token 插件"，而是一组可以被 AI 助手按需调用的工具：
 
 - 压缩长文本、长文档，按预算保留关键事实（带 `--query` 时按你的问题定向保留）
+- 中文文档没有空行也能切分：超长块会按标题 → 行 → 句号三级再切，不会退化成「全要或全不要」
 - 给仓库打包、生成符号索引，控制送进模型的上下文体积
 - 测量真实 token / 成本，对不同压缩方案做 A/B 对比
 - 规划提示缓存前缀，估算缓存收益
@@ -21,24 +22,44 @@ AI 助手会读 `SKILL.md` 判断何时用哪个脚本，你不需要记住全�
 
 ## 2. 安装
 
-### 方式 A：让 AI 安装（推荐）
+### 方式 A：一条命令（推荐）
+
+解压后在该目录执行：
+
+```bash
+python install.py
+```
+
+它会自动选对技能目录（优先 `~/.workbuddy-ai/skills/`，没有则回退 `~/.workbuddy/skills/`），复制文件，
+并从**安装后的副本**跑一遍门禁——装坏了当场就知道，而不是等下次用时才发现。
+
+| 参数 | 作用 |
+|---|---|
+| `--dry-run` | 只打印目标路径，不写任何文件 |
+| `--target DIR` | 指定技能根目录 |
+| `--hooks` | 同时注册自动 hooks（会改 `settings.json`，写前备份） |
+
+装好后**重开会话**即可用。下文用 `~/.workbuddy-ai/skills/token-saver-v2` 表示技能目录；
+若你的技能装在 `~/.workbuddy/skills/`，把路径里的 `.workbuddy-ai` 换成 `.workbuddy` 即可。
+
+### 方式 B：让 AI 安装
 
 1. 解压本压缩包到一个固定目录（例如 `~/skills/token-saver-v2/`）。
 2. 打开 WorkBuddy，对它说：
    > 把 `~/skills/token-saver-v2` 这个技能安装到用户技能目录。
-3. AI 会把整个目录复制到 `~/.workbuddy/skills/token-saver-v2/`，安装即完成。
+3. AI 会把整个目录复制到技能目录，安装即完成。
 
-### 方式 B：手动安装
+### 方式 C：手动安装
 
-把整个 `token-saver-v2` 目录复制到 `~/.workbuddy/skills/` 下即可。  
-Windows 路径为 `C:\Users\<用户名>\.workbuddy\skills\`。
+把整个 `token-saver-v2` 目录复制到 `~/.workbuddy-ai/skills/` 下即可。  
+Windows 路径为 `C:\Users\<用户名>\.workbuddy-ai\skills\`。
 
 ### 自动生效（无需主动触发，WorkBuddy 推荐）
 
 skill 靠触发词加载，必须你说"省token"才生效。想要**装上就自动管住会话**，装一次 hooks：
 
 ```bash
-python ~/.workbuddy/skills/token-saver-v2/scripts/install_hooks.py
+python ~/.workbuddy-ai/skills/token-saver-v2/scripts/install_hooks.py
 ```
 
 安装器会：
@@ -61,7 +82,7 @@ python ~/.workbuddy/skills/token-saver-v2/scripts/install_hooks.py
 ### 启动上下文体检（先测量，再优化）
 
 ```bash
-python ~/.workbuddy/skills/token-saver-v2/scripts/context_audit.py --budget 20000
+python ~/.workbuddy-ai/skills/token-saver-v2/scripts/context_audit.py --budget 20000
 ```
 
 只读扫描真实的 `~/.workbuddy/`：MCP 工具定义、skill 描述、指令文件（MEMORY.md / SOUL.md 等）、hook 数量，
@@ -165,7 +186,7 @@ python tests/gate.py
 ```
 
 10 个门禁：单测 / SKILL 预算 / 脚本覆盖 / 事实保留 / 证据无 key / 统计显著 / 无 query 泄漏 / 散文召回 / 代码可解析 / 符号不裂词。  
-交付时状态：10/10 PASS（85 个单测）。
+交付时状态：10/10 PASS（92 个单测）。
 
 ## 7. 目录结构
 
@@ -187,7 +208,7 @@ token-saver-v2/
 A：这是历史测量时供应商的代号标签，属于证据原始数据，未做篡改。它与本产品的运行无任何绑定关系——本产品通过 `endpoints.json` 适配任意 OpenAI 兼容端点。
 
 **Q：安装后 AI 没反应？**  
-A：确认目录在 `~/.workbuddy/skills/token-saver-v2/`，且 `SKILL.md` 完整。重新打开会话后再试。
+A：确认目录在 `~/.workbuddy-ai/skills/token-saver-v2/`，且 `SKILL.md` 完整。重新打开会话后再试。
 
 **Q：能离线用吗？**  
 A：核心压缩脚本全部离线。只有 A/B 回归会调用你配置的 API。

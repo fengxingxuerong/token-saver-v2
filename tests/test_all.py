@@ -13,6 +13,7 @@ from contextlib import redirect_stdout, redirect_stderr
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
+sys.path.insert(0, ROOT)
 
 import tokencore  # noqa: E402
 import fit  # noqa: E402
@@ -677,6 +678,21 @@ class TestContextAudit(unittest.TestCase):
             self.assertEqual(rows[0]["name"], "MEMORY.md")
             self.assertEqual(rows[0]["tokens"], max(r["tokens"] for r in rows))
 
+    def test_audit_finds_user_profile_subdir(self):
+        """WorkBuddy AI keeps SOUL/USER/IDENTITY under user-<id>-<scope>/.
+
+        A top-level-only scan reported "no instruction files" on a machine that
+        injects four of them every session.
+        """
+        with tempfile.TemporaryDirectory() as d:
+            prof = os.path.join(d, "user-abc-personal")
+            os.makedirs(prof)
+            open(os.path.join(prof, "SOUL.md"), "w", encoding="utf-8").write("x" * 400)
+            os.makedirs(os.path.join(d, "user-display"))
+            names = [r["name"] for r in context_audit.audit_instructions(d)]
+            self.assertIn("profile/SOUL.md", names)
+            self.assertFalse(any(n.startswith("user-display") for n in names))
+
     def test_secret_values_never_emitted(self):
         import json as _json
         with tempfile.TemporaryDirectory() as d:
@@ -791,6 +807,76 @@ class TestCodeIntegrity(unittest.TestCase):
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("UnicodeEncodeError", r.stderr)
+
+
+class TestChunking(unittest.TestCase):
+    """Chinese Word/PDF exports carry no blank line between paragraphs.
+
+    Blind test found a 6509-token document became ONE chunk, so budget fitting
+    could only keep everything or drop everything.
+    """
+
+    PARA = "用户申请退款需在签收后七日内提交，超期不予受理。" * 40
+
+    def test_blank_line_behaviour_unchanged(self):
+        self.assertEqual(tokencore.split_chunks("a\n\nb\n\nc"), ["a", "b", "c"])
+
+    def test_oversized_chunk_is_resplit(self):
+        doc = "\n".join(self.PARA[:200] for _ in range(30))
+        self.assertEqual(len(tokencore._split_blank(doc)), 1)
+        self.assertGreater(len(tokencore.split_chunks(doc)), 10)
+
+    def test_budget_is_met_on_dense_chinese_doc(self):
+        doc = "\n".join(self.PARA[:200] for _ in range(30))
+        out, kept, dropped = fit.build_output(doc, 1200, "退款 七日内", 1.0, "strong")
+        self.assertLessEqual(tokencore.count_tokens(out)[0], 1200)
+        self.assertIn("七日内", out)
+        self.assertGreater(dropped, 0)
+
+    def test_heading_sections_stay_together(self):
+        doc = "# 标题\n正文一。正文二。\n# 第二节\n" + self.PARA[:600]
+        chunks = tokencore.split_chunks(doc)
+        self.assertTrue(any(c.startswith("# 标题") for c in chunks))
+
+    def test_nothing_fits_falls_back_to_truncation(self):
+        big = "无标点长文本" * 3000
+        out, _, _ = fit.build_output(big, 500, "长文本", 1.0, "strong")
+        self.assertLessEqual(tokencore.count_tokens(out)[0], 500)
+        self.assertIn("[truncated]", out)
+
+
+class TestInstallPaths(unittest.TestCase):
+    def test_settings_follow_install_location(self):
+        """Hooks must be written to the app that loaded the skill.
+
+        Hardcoding ~/.workbuddy put them in a different product's config on
+        machines running both, so the hooks silently never fired.
+        """
+        old = install_hooks.HOOKS_DIR
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                os.makedirs(os.path.join(d, "skills", "token-saver-v2", "scripts"))
+                install_hooks.HOOKS_DIR = os.path.join(d, "skills", "token-saver-v2", "scripts")
+                self.assertEqual(install_hooks.default_settings(),
+                                 os.path.join(d, "settings.json"))
+        finally:
+            install_hooks.HOOKS_DIR = old
+
+    def test_installer_targets_existing_skills_dir(self):
+        import install as installer
+        with tempfile.TemporaryDirectory() as d:
+            skills = os.path.join(d, "skills")
+            os.makedirs(skills)
+            dest = installer.pick_target(skills)
+            self.assertEqual(dest, os.path.join(skills, "token-saver-v2"))
+
+    def test_audit_home_follows_install_location(self):
+        """Auditing ~/.workbuddy reported the other product's bill."""
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "skills", "token-saver-v2", "scripts", "context_audit.py")
+            os.makedirs(os.path.dirname(script))
+            self.assertEqual(os.path.normcase(context_audit.default_home(script)),
+                             os.path.normcase(d))
 
 
 if __name__ == "__main__":

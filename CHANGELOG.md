@@ -5,7 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `install.py`: one-command install. It picks the skills directory of the app
+  that owns the checkout (`~/.workbuddy-ai/skills`, falling back to
+  `~/.workbuddy/skills`), copies the tree, and runs the gate **from the
+  installed copy** so a broken install fails at install time.
+- Oversized chunks are re-split on headings → lines → sentence ends. Chinese
+  Word/PDF exports carry no blank line between paragraphs, so a 6509-token
+  document used to become ONE chunk and budget fitting degraded to
+  all-or-nothing. Now it yields 30 chunks and a 1200-token budget is met.
+
 ### Fixed
+- `context_audit.py` defaulted to `~/.workbuddy`, so on machines running both
+  products it audited the wrong app's context. It also scanned only the config
+  root, missing the user profile that WorkBuddy AI keeps under
+  `user-<id>-<scope>/` — the report said "no instruction files" while four were
+  injected every session. Now infers the root from its own install path and
+  scans one level of profile dirs (`profile/SOUL.md`).
+- `install_hooks.py` always wrote to `~/.workbuddy/settings.json`. On machines
+  running both products the hooks landed in the wrong app's config and silently
+  never fired. The target is now inferred from the skill's own install path.
+- When no chunk fit the budget at all (one huge unbreakable line), fit returned
+  an empty body. It now hard-truncates the best chunk to the budget and marks
+  it `…[truncated]`.
+- SKILL.md told the agent to run commands "in the skill directory" without
+  saying it must `cd` there; from a user workspace every relative path failed.
+  Header now says to cd to the file's own directory. Trimmed two lines to stay
+  under the 1000-token gate (991).
+- README install paths still pointed at `~/.workbuddy/skills`; updated to
+  `~/.workbuddy-ai/skills` with an explicit fallback note.
 - `fit.py` and `compress_text.py` stripped every line's leading whitespace, so
   compressed Python/YAML lost its structure: `def f():` plus its body became
   flat lines that no longer parse, while the receipt still reported a saving.

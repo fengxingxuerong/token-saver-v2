@@ -131,7 +131,11 @@ def overlap_score(text, query_terms):
     return len(ts & query_terms) / max(1, len(query_terms))
 
 
-def split_chunks(text):
+MAX_CHUNK_TOKENS = 1200
+_SENT_END = re.compile(r"(?<=[。！？!?；;])")
+
+
+def _split_blank(text):
     """Split on blank lines; keep fenced code blocks atomic."""
     lines = text.splitlines()
     chunks, buf, fence = [], [], False
@@ -149,6 +153,72 @@ def split_chunks(text):
     if buf:
         chunks.append("\n".join(buf))
     return chunks
+
+
+def _split_sentences(text, max_tokens):
+    """Pack sentences up to max_tokens; keeps the terminal punctuation."""
+    parts = [p for p in _SENT_END.split(text) if p.strip()]
+    out, buf, used = [], [], 0
+    for p in parts:
+        t = count_tokens(p)[0]
+        if buf and used + t > max_tokens:
+            out.append("".join(buf))
+            buf, used = [], 0
+        buf.append(p)
+        used += t
+    if buf:
+        out.append("".join(buf))
+    return out
+
+
+def _split_oversized(chunk, max_tokens=MAX_CHUNK_TOKENS):
+    """Re-split a chunk too big to be useful.
+
+    Blind test found: Chinese Word/PDF exports often carry no blank line between
+    paragraphs, so a 6509-token document became ONE chunk and budget fitting
+    degraded to all-or-nothing — the tool could only keep everything or drop
+    everything. Split on headings first (a section stays together), then on
+    lines, then on sentence ends. Fenced code stays atomic.
+    """
+    pieces, buf, fence = [], [], False
+    for ln in chunk.splitlines():
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+            buf.append(ln)
+            continue
+        if not fence and re.match(r"^#{1,6}\s", ln) and buf:
+            pieces.append("\n".join(buf))
+            buf = []
+        buf.append(ln)
+    if buf:
+        pieces.append("\n".join(buf))
+
+    out = []
+    for p in pieces:
+        if count_tokens(p)[0] <= max_tokens:
+            out.append(p)
+            continue
+        lines = [l for l in p.splitlines() if l.strip()]
+        if len(lines) > 1:
+            for ln in lines:
+                if count_tokens(ln)[0] > max_tokens:
+                    out.extend(_split_sentences(ln, max_tokens))
+                else:
+                    out.append(ln)
+        else:
+            out.extend(_split_sentences(p, max_tokens))
+    return out
+
+
+def split_chunks(text):
+    """Split on blank lines, then re-split any chunk too large to fit a budget."""
+    out = []
+    for c in _split_blank(text):
+        if count_tokens(c)[0] > MAX_CHUNK_TOKENS:
+            out.extend(_split_oversized(c))
+        else:
+            out.append(c)
+    return out
 
 
 def is_anchor_line(line):

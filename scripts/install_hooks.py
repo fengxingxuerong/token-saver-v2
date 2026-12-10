@@ -31,7 +31,25 @@ HOOKS = {
 
 
 def default_settings():
-    return os.path.join(os.path.expanduser("~"), ".workbuddy", "settings.json")
+    """Pick the config dir of the app that actually loaded this skill.
+
+    A hook command points at this skill's absolute path, so it must be
+    registered in the same product that loaded it. Hardcoding ~/.workbuddy put
+    the hooks in a different app's settings.json on machines that run both
+    WorkBuddy and WorkBuddy AI — the hooks silently never fired.
+    """
+    root = os.path.dirname(HOOKS_DIR)  # <config>/skills/token-saver-v2
+    parts = root.replace("\\", "/").split("/")
+    if "skills" in parts:
+        cfg = os.path.normpath("/".join(parts[:parts.index("skills")]))
+        if cfg and os.path.isdir(cfg):
+            return os.path.join(cfg, "settings.json")
+    home = os.path.expanduser("~")
+    for name in (".workbuddy-ai", ".workbuddy"):
+        p = os.path.join(home, name, "settings.json")
+        if os.path.isfile(p):
+            return p
+    return os.path.join(home, ".workbuddy-ai", "settings.json")
 
 
 def hook_command(script_name):

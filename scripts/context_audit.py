@@ -61,18 +61,43 @@ def audit_skills(home):
 
 
 def audit_instructions(home):
-    """CLAUDE.md / MEMORY.md / SOUL.md / USER.md etc."""
+    """CLAUDE.md / MEMORY.md / SOUL.md / USER.md etc.
+
+    WorkBuddy AI keeps the user profile under `user-<id>-<scope>/` rather than
+    the config root, so a top-level-only scan reported "no instruction files"
+    on a machine that injects four of them every session. Scan both levels.
+    """
     names = ["CLAUDE.md", "AGENTS.md", "MEMORY.md", "SOUL.md", "USER.md", "IDENTITY.md"]
+    roots = [home]
+    try:
+        for d in sorted(os.listdir(home)):
+            p = os.path.join(home, d)
+            # Only dirs that actually hold instruction files are profiles;
+            # siblings like user-display are not and would skew the labels.
+            if (d.startswith("user-") and os.path.isdir(p)
+                    and any(os.path.isfile(os.path.join(p, n)) for n in names)):
+                roots.append(p)
+    except OSError:
+        pass
     out = []
-    for name in names:
-        path = os.path.join(home, name)
-        if not os.path.isfile(path):
-            continue
-        try:
-            text = open(path, encoding="utf-8", errors="replace").read()
-        except OSError:
-            continue
-        out.append({"name": name, "tokens": _tokens(text), "kind": "instruction file"})
+    user_dirs = [r for r in roots if r != home]
+    for root in roots:
+        for name in names:
+            path = os.path.join(root, name)
+            if not os.path.isfile(path):
+                continue
+            try:
+                text = open(path, encoding="utf-8", errors="replace").read()
+            except OSError:
+                continue
+            if root == home:
+                label = name
+            elif len(user_dirs) == 1:
+                label = "profile/" + name
+            else:
+                # Several profiles: keep just enough of the id to tell them apart.
+                label = os.path.basename(root)[:12] + "/" + name
+            out.append({"name": label, "tokens": _tokens(text), "kind": "instruction file"})
     return out
 
 
@@ -162,9 +187,31 @@ def render(rows, total, budget, top):
     return "\n".join(lines)
 
 
+def default_home(script_path=None):
+    """Audit the app that actually loaded this skill.
+
+    Defaulting to ~/.workbuddy reported the OTHER product's context bill on
+    machines that run both, so the numbers pointed at files the running app
+    never loads. Infer the config root from this script's own install path
+    (<config>/skills/token-saver-v2/scripts/), then fall back to whichever
+    directory exists.
+    """
+    here = os.path.dirname(os.path.abspath(script_path or __file__)).replace("\\", "/").split("/")
+    if "skills" in here:
+        cfg = os.path.normpath("/".join(here[:here.index("skills")]))
+        if os.path.isdir(cfg):
+            return cfg
+    home = os.path.expanduser("~")
+    for name in (".workbuddy-ai", ".workbuddy"):
+        p = os.path.join(home, name)
+        if os.path.isdir(p):
+            return p
+    return os.path.join(home, ".workbuddy-ai")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--home", default=os.path.join(os.path.expanduser("~"), ".workbuddy"))
+    ap.add_argument("--home", default=default_home())
     ap.add_argument("--budget", type=int, default=0, help="optional context budget to compare against")
     ap.add_argument("--top", type=int, default=10)
     ap.add_argument("--json-report", action="store_true")
