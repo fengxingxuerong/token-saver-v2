@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- SKILL.md now requires the receipt line to be surfaced to the user
+  ("压缩后回 receipt"). The scripts always printed it, but nothing told the
+  agent to relay it, so an installed skill could save 80% of a document and the
+  user would see nothing — indistinguishable from not working.
+
 ### Added
 - Independent re-measurement on a different gateway (AMD Token Factory,
   DeepSeek-V4-Flash + Qwen3.8-Flash-Next, 168 real calls) with the provider's

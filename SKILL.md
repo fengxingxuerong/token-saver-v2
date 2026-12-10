@@ -31,7 +31,7 @@ agent_created: true
 | 自动管理 | `install_hooks.py`（装/卸 hook，非触发式；详见 README） |
 
 ## 输出铁律
-结论先行；结构化>段落；删寒暄/冗余；符号(✓✗→↑↓⚠)；无水印；代码最小；长文先概览。
+结论先行；结构化>段落；删寒暄；符号(✓✗→↑↓)；无水印；代码最小；长文先概览；压缩后回 receipt（tokens→/省%）。
 
 ## 硬边界
 不复制第三方源码；不做 ML 压缩；receipt 仅算 prompt；报「省钱」须用 cost_report+API usage(含reasoning)；缓存倍率非报价；删减不得改事实/数字/命令/payload/授权。
