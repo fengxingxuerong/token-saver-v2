@@ -171,7 +171,7 @@ def _split_sentences(text, max_tokens):
     return out
 
 
-def _split_oversized(chunk, max_tokens=MAX_CHUNK_TOKENS):
+def split_oversized(chunk, max_tokens=MAX_CHUNK_TOKENS):
     """Re-split a chunk too big to be useful.
 
     Blind test found: Chinese Word/PDF exports often carry no blank line between
@@ -215,7 +215,7 @@ def split_chunks(text):
     out = []
     for c in _split_blank(text):
         if count_tokens(c)[0] > MAX_CHUNK_TOKENS:
-            out.extend(_split_oversized(c))
+            out.extend(split_oversized(c))
         else:
             out.append(c)
     return out

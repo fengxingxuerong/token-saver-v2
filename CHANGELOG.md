@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Word/PDF exports carry no blank line between paragraphs, so a 6509-token
   document used to become ONE chunk and budget fitting degraded to
   all-or-nothing. Now it yields 30 chunks and a 1200-token budget is met.
+  The re-split threshold follows the budget: a 1152-token document under a
+  600-token budget used to stay one chunk and come back as a truncated blob;
+  it now returns 12 whole lines (579 tokens).
 
 ### Fixed
 - `context_audit.py` defaulted to `~/.workbuddy`, so on machines running both

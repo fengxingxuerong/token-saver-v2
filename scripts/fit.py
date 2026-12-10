@@ -15,7 +15,7 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tokencore import (  # noqa: E402
-    load_input, split_chunks, quality_score, count_tokens, receipt,
+    load_input, split_chunks, split_oversized, quality_score, count_tokens, receipt,
     print_receipt, term_set, is_anchor_line, overlap_score, safe_stdout,
 )
 
@@ -149,6 +149,18 @@ def build_output(text, budget=None, query="", ratio=1.0, level="strong",
     chunks = split_chunks(text)
     if not chunks:
         chunks = [text]
+    # A chunk bigger than the whole budget can only be kept whole or dropped
+    # whole, so a 1152-token document under a 600 budget degenerated into one
+    # truncated blob. Re-split relative to the budget, not a fixed threshold.
+    if budget:
+        floor = max(50, budget // 2)
+        expanded = []
+        for c in chunks:
+            if count_tokens(c)[0] > budget:
+                expanded.extend(split_oversized(c, max_tokens=floor))
+            else:
+                expanded.append(c)
+        chunks = expanded
     terms = term_set(query)
 
     def prep(i):
