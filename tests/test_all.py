@@ -804,13 +804,20 @@ class TestCodeIntegrity(unittest.TestCase):
 
     def test_stdout_never_raises_on_unencodable(self):
         # cp936 cannot encode ✓; safe_stdout must degrade instead of crashing.
+        # The child is forced to GBK, so its output bytes are GBK regardless of
+        # the parent locale: decode them as GBK explicitly. Plain text=True
+        # would decode with the parent's locale (UTF-8 on Linux) and raise
+        # UnicodeDecodeError in the test harness even though the child ran
+        # fine. Strict GBK decoding also proves the output is valid GBK.
         r = subprocess.run(
             [sys.executable, os.path.join(SCRIPTS, "compress_text.py"),
              "支持，错误，成功", "--level", "extreme"],
-            capture_output=True, text=True, env={**os.environ, "PYTHONIOENCODING": "gbk"},
+            capture_output=True, text=True, encoding="gbk",
+            env={**os.environ, "PYTHONIOENCODING": "gbk"},
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("UnicodeEncodeError", r.stderr)
+        self.assertIn("OK", r.stdout)
 
 
 class TestChunking(unittest.TestCase):
