@@ -84,10 +84,13 @@ def index_file(path):
 
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
         print("用法: index_docs.py <目录|文件>")
-        return
+        return 0
     target = sys.argv[1]
+    if not os.path.exists(target):
+        print(f"不存在: {target}")
+        return 2
     if os.path.isdir(target):
         idx = index_dir(target)
         flat = []
@@ -105,4 +108,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)

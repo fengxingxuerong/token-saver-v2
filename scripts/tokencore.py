@@ -16,15 +16,18 @@ from datetime import datetime
 _ENC = None
 _ENC_TRIED = False
 CJK = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+# Every quantifier is bounded: unbounded [\w...]+\. and [A-Za-z0-9_]*- backtrack
+# quadratically on long CJK prose (\w matches CJK) and long ASCII tokens
+# (base64 blobs) — a 400k-char single line effectively hung fit.py.
 ANCHOR_RE = re.compile(
-    r"(https?://\S+"
+    r"(https?://\S{1,1000}"
     r"|\b\d{4}-\d{2}-\d{2}\b"
-    r"|\b[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+\b"
-    r"|/[A-Za-z0-9_][A-Za-z0-9_./-]*"
-    r"|[\w./\\-]+\.[A-Za-z0-9]{1,6}(?::\d+)?"
+    r"|\b[A-Za-z][A-Za-z0-9_]{0,100}(?:-[A-Za-z0-9_]{1,100})+\b"
+    r"|/[A-Za-z0-9_][A-Za-z0-9_./-]{0,500}"
+    r"|(?:[A-Za-z0-9_./\\-]{1,200}|[\w./\\-]{1,16})\.[A-Za-z0-9]{1,6}(?::\d+)?"
     r"|\b\d+(?:\.\d+)?[a-zA-Z%]{0,3}\b"
     r"|\b[A-Z][A-Z0-9_]{2,}\b"
-    r"|`[^`]+`)"
+    r"|`[^`]{1,500}`)"
 )
 FILLERS = (
     "需要注意的是", "值得一提的是", "总的来说", "换句话说", "也就是说", "具体来说",
@@ -156,9 +159,27 @@ def _split_blank(text):
     return chunks
 
 
+def _hard_slice(text, max_tokens):
+    """Slice an unbreakable run (no sentence punctuation) into fitting pieces.
+
+    Worst-case approx cost is 1.6 tokens/CJK char, so max_tokens*3//5 chars
+    stays under budget; ASCII pieces are smaller than strictly needed, which
+    only affects pathological punctuation-free lines.
+    """
+    step = max(50, max_tokens * 3 // 5)
+    return [text[i:i + step] for i in range(0, len(text), step)]
+
+
 def _split_sentences(text, max_tokens):
     """Pack sentences up to max_tokens; keeps the terminal punctuation."""
-    parts = [p for p in _SENT_END.split(text) if p.strip()]
+    parts = []
+    for p in _SENT_END.split(text):
+        if not p.strip():
+            continue
+        if count_tokens(p)[0] > max_tokens:
+            parts.extend(_hard_slice(p, max_tokens))
+        else:
+            parts.append(p)
     out, buf, used = [], [], 0
     for p in parts:
         t = count_tokens(p)[0]

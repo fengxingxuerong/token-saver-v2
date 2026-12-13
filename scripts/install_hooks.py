@@ -81,6 +81,11 @@ def install(settings_path, dry_run=False):
             if not isinstance(g, dict):
                 kept_groups.append(g)
                 continue
+            if not isinstance(g.get("hooks"), list):
+                # Unknown/flat shape (e.g. {"command": ...}): preserve verbatim
+                # rather than silently deleting someone else's hook.
+                kept_groups.append(g)
+                continue
             entries = [e for e in g.get("hooks", []) if not is_ours(e)]
             if entries:
                 g = dict(g)
@@ -91,10 +96,14 @@ def install(settings_path, dry_run=False):
             "command": hook_command(script),
             "timeout": 10,
         }
-        # Attach to first group if present; else create one. matcher="" = all.
-        if kept_groups and isinstance(kept_groups[0], dict):
-            kept_groups[0] = dict(kept_groups[0])
-            kept_groups[0].setdefault("hooks", []).append(new_entry)
+        # Attach to first standard group if present; else create one.
+        # matcher="" = all. Unknown-shape groups are left untouched above.
+        std = next((i for i, g in enumerate(kept_groups)
+                    if isinstance(g, dict) and isinstance(g.get("hooks"), list)),
+                   None)
+        if std is not None:
+            kept_groups[std] = dict(kept_groups[std])
+            kept_groups[std]["hooks"] = list(kept_groups[std]["hooks"]) + [new_entry]
         else:
             kept_groups.append({"matcher": "", "hooks": [new_entry]})
         hooks[event] = kept_groups
@@ -131,7 +140,7 @@ def uninstall(settings_path, dry_run=False):
         kept = []
         hit = False
         for g in groups:
-            if not isinstance(g, dict):
+            if not isinstance(g, dict) or not isinstance(g.get("hooks"), list):
                 kept.append(g)
                 continue
             entries = g.get("hooks", [])

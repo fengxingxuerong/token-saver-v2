@@ -403,6 +403,28 @@ class TestCompressCode(unittest.TestCase):
         self.assertNotIn('line', out)
         self.assertIn('let x = 1;', out)
 
+    def test_js_template_literal_and_regex_not_comments(self):
+        src = ("const v = `a ${1 + 2} // keep`;\n"
+               "const re = /https?:\\/\\//; // tail\n"
+               "const q = a / b / c; // division\n// gone\n")
+        out = compress_code.compress_code(src, "js")
+        self.assertIn("// keep", out)
+        self.assertIn("/https?:\\/\\//", out)
+        self.assertIn("a / b / c", out)
+        self.assertNotIn("tail", out)
+        self.assertNotIn("gone", out)
+
+    def test_go_raw_string_not_comment(self):
+        out = compress_code.compress_code("s := `raw // keep\nline`\n// gone\n", "go")
+        self.assertIn("// keep", out)
+        self.assertNotIn("gone", out)
+
+    def test_py_triple_quoted_hash_kept(self):
+        src = 't = """say "hi" # not comment\nline2"""\nx = 1  # real\n'
+        out = compress_code.compress_code(src, "py")
+        self.assertIn("# not comment", out)
+        self.assertNotIn("real", out)
+
     def test_blank_line_folding_and_rstrip(self):
         src = "a = 1   \n\n\n\nb = 2   \n"
         out = compress_code.compress_code(src, "py")
@@ -658,6 +680,23 @@ class TestHooks(unittest.TestCase):
             self.assertTrue(any("other.js" in c for c in cmds2))
             self.assertFalse(any("hook_prompt_guard" in c for c in cmds2))
 
+    def test_install_hooks_preserves_unknown_shape(self):
+        # Flat {"command": ...} entries are not our group shape; deleting
+        # them would silently remove someone else's hook.
+        fake = {"hooks": {"UserPromptSubmit": [{"command": "echo other"}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "settings.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(fake, f)
+            self.assertEqual(install_hooks.install(p), 0)
+            data = json.load(open(p, encoding="utf-8"))
+            self.assertIn({"command": "echo other"},
+                          data["hooks"]["UserPromptSubmit"])
+            self.assertEqual(install_hooks.uninstall(p), 0)
+            data2 = json.load(open(p, encoding="utf-8"))
+            self.assertIn({"command": "echo other"},
+                          data2["hooks"]["UserPromptSubmit"])
+
     def test_install_hooks_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "settings.json")
@@ -850,10 +889,30 @@ class TestChunking(unittest.TestCase):
         self.assertTrue(any(c.startswith("# 标题") for c in chunks))
 
     def test_nothing_fits_falls_back_to_truncation(self):
+        # Unbreakable runs are now hard-sliced into fitting pieces, so the
+        # budget is met by selection instead of whole-blob truncation.
         big = "无标点长文本" * 3000
-        out, _, _ = fit.build_output(big, 500, "长文本", 1.0, "strong")
+        out, kept, _ = fit.build_output(big, 500, "长文本", 1.0, "strong")
         self.assertLessEqual(tokencore.count_tokens(out)[0], 500)
-        self.assertIn("[truncated]", out)
+        self.assertGreater(kept, 0)
+        self.assertIn("无标点长文本", out)
+
+    def test_long_unpunctuated_line_fits_and_keeps_fact(self):
+        # Regression: ANCHOR_RE backtracked quadratically on long CJK lines
+        # and split left one giant chunk; fit effectively hung.
+        import time
+        text = "长" * 100000 + "。关键事实：端口19110，文件 config.yaml。" + "长" * 100000
+        t0 = time.time()
+        out, _, _ = fit.build_output(text, 200, "端口19110", 1.0, "strong")
+        self.assertLess(time.time() - t0, 20)
+        self.assertLessEqual(tokencore.count_tokens(out)[0], 200)
+        self.assertIn("19110", out)
+
+    def test_anchor_re_long_ascii_token(self):
+        import time
+        t0 = time.time()
+        tokencore.ANCHOR_RE.findall("a" * 100000)
+        self.assertLess(time.time() - t0, 20)
 
 
 class TestInstallPaths(unittest.TestCase):
